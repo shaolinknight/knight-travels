@@ -1,16 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CATS } from '../lib/themes'
-import { searchPlaces } from '../lib/geo'
+import { findPlace } from '../lib/geo'
+import { baseStay } from '../lib/stays'
 import { useTripCtx, type Idea } from '../lib/tripctx'
 import { Icon } from '../components/bits'
 
 type Kind = 'near' | 'daytrips' | 'eats'
-
-function distKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const r = 6371, dLat = ((b.lat - a.lat) * Math.PI) / 180, dLng = ((b.lng - a.lng) * Math.PI) / 180
-  const x = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2
-  return 2 * r * Math.asin(Math.sqrt(x))
-}
 
 export default function Discover() {
   const { data, days, dayIndex, setDayIndex, canEdit, openAdd, setIdeas, ideas, select, theme } = useTripCtx()
@@ -39,9 +34,10 @@ export default function Discover() {
       setLoading(true)
       setIdeas([])
       try {
+        const st0 = baseStay(data.stays, kind === 'near' ? day?.date : null)
         const r = await fetch('/api/ideas', {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ destination: data.trip.destination, kind, area, planned, saved: data.places.map((p) => p.name).slice(0, 40), seed }),
+          body: JSON.stringify({ destination: st0?.address?.split(',').slice(-2).join(',').trim() || data.trip.destination, kind, area, planned, saved: data.places.map((p) => p.name).slice(0, 40), seed }),
         })
         if (r.status === 501) throw new Error('setup')
         if (!r.ok) throw new Error('The ideas service didn’t answer. Try again in a minute.')
@@ -50,13 +46,11 @@ export default function Discover() {
         if (cancel) return
         setIdeas(list)
         // find each idea on the map
-        const center = data.trip.lat != null && data.trip.lng != null ? { lat: data.trip.lat, lng: data.trip.lng } : null
+        const st = baseStay(data.stays, kind === 'near' ? day?.date : days[0]?.date)
+        const center = st?.lat != null && st.lng != null ? { lat: st.lat, lng: st.lng } : data.trip.lat != null && data.trip.lng != null ? { lat: data.trip.lat, lng: data.trip.lng } : null
         list = await Promise.all(list.map(async (idea) => {
-          try {
-            const res = await searchPlaces(`${idea.name} ${kind === 'daytrips' ? '' : data.trip.destination || ''}`.trim(), center ?? undefined)
-            const hit = res.find((h) => !center || distKm(center, h) < (kind === 'daytrips' ? 400 : 80))
-            return hit ? { ...idea, lat: hit.lat, lng: hit.lng } : idea
-          } catch { return idea }
+          const hit = await findPlace(`${idea.name} ${idea.area || ''}`.trim(), center, kind === 'daytrips' ? 400 : 80)
+          return hit ? { ...idea, lat: hit.lat, lng: hit.lng } : idea
         }))
         if (cancel) return
         setIdeas(list)

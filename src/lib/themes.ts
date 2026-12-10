@@ -80,8 +80,9 @@ export const PICKABLE_CATS: Category[] = ['food', 'activity', 'sight', 'nightlif
 
 export const GUEST_COLORS = ['#B4471E', '#1D4ED8', '#0F766E', '#7C3AED', '#8A5A2B', '#BE185D', '#047857', '#9A3B1E', '#17324D']
 
-export function applyTheme(el: HTMLElement, t: Theme) {
-  const s = el.style
+export function applyTheme(_el: HTMLElement | null, t: Theme) {
+  // set on <html> so pop-ups rendered outside the app pick up the trip's look too
+  const s = document.documentElement.style
   s.setProperty('--bg', t.bg)
   s.setProperty('--surface', t.surface)
   s.setProperty('--sunk', t.sunk)

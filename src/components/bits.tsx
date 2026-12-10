@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { Theme } from '../lib/themes'
 
 const PATHS: Record<string, string> = {
@@ -91,8 +92,14 @@ export function Sheet({ open, onClose, children, title, tall, size }: { open: bo
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [open, onClose])
+  useEffect(() => {
+    if (!open) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [open])
   if (!open) return null
-  return (
+  return createPortal(
     <div className={'sheet-wrap ' + (size === 'phone' ? 'is-phone' : 'is-wide')}>
       <button className="sheet-scrim" aria-label="Close" onClick={onClose} />
       <div className={'sheet enter' + (tall ? ' tall' : '')} role="dialog" aria-modal="true" aria-label={title}>
@@ -105,7 +112,8 @@ export function Sheet({ open, onClose, children, title, tall, size }: { open: bo
         </div>
         <div className="sheet-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

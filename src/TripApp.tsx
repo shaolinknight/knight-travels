@@ -13,14 +13,15 @@ import Plan from './views/Plan'
 import Discover from './views/Discover'
 import Places from './views/Places'
 import Guests from './views/Guests'
-import { Budget, Lists, More, Polls, Settings } from './views/Extras'
+import { Lists, More, Polls, Settings } from './views/Extras'
+import Budget from './views/Budget'
 
 const VIEWS: View[] = ['plan', 'map', 'discover', 'places', 'guests', 'budget', 'polls', 'lists', 'more', 'settings']
 const SIDE: { v: View; label: string; short: string; icon: string }[] = [
   { v: 'plan', label: 'Itinerary', short: 'Plan', icon: 'plan' },
   { v: 'map', label: 'Map', short: 'Map', icon: 'map' },
   { v: 'discover', label: 'Discover', short: 'Ideas', icon: 'discover' },
-  { v: 'places', label: 'Saved places', short: 'Saved', icon: 'places' },
+  { v: 'places', label: 'Wishlist', short: 'Wishlist', icon: 'places' },
   { v: 'guests', label: 'Guests & rooms', short: 'Guests', icon: 'guests' },
   { v: 'budget', label: 'Budget', short: 'Budget', icon: 'budget' },
   { v: 'polls', label: 'Polls', short: 'Polls', icon: 'polls' },
@@ -50,7 +51,7 @@ export default function TripApp({ tripId, viewParam, userId, navigate }: { tripI
   // remember the last vibe so the loader matches the trip even before it loads
   const cachedVibe = (localStorage.getItem('kt-vibe:' + tripId) as Vibe) || 'city'
   const theme = THEMES[data?.trip.vibe ?? cachedVibe]
-  useEffect(() => { if (root.current) applyTheme(root.current, theme) }, [theme])
+  useEffect(() => { applyTheme(null, theme) }, [theme])
   useEffect(() => { if (data) localStorage.setItem('kt-vibe:' + tripId, data.trip.vibe) }, [data, tripId])
   useEffect(() => { const t = window.setTimeout(() => setMinWait(false), 1300); return () => window.clearTimeout(t) }, [tripId])
   useEffect(() => { if (data) document.title = data.trip.name + ' · Knight Travels' }, [data])
@@ -175,7 +176,7 @@ export default function TripApp({ tripId, viewParam, userId, navigate }: { tripI
               {view === 'more' && <More />}
               {view === 'settings' && <Settings onDeleted={() => navigate('/', true)} />}
             </div>
-            {size === 'phone' && canEdit && (view === 'plan' || view === 'places') && (
+            {size === 'phone' && (view === 'plan' || view === 'places') && (canEdit || view === 'places') && (
               <button className="fab fixed" aria-label="Add a place" onClick={() => ctx.openAdd({ day: view === 'plan' ? days[ctx.dayIndex]?.date ?? null : null })}>
                 <Icon name="plus" size={26} stroke={2.4} />
               </button>

@@ -4,79 +4,8 @@ import { useTripCtx, type View } from '../lib/tripctx'
 import { THEMES, guessVibe } from '../lib/themes'
 import { searchPlaces } from '../lib/geo'
 import type { SearchResult, Vibe } from '../lib/types'
-import { errText, money, useToast } from '../lib/ui'
+import { errText, useToast } from '../lib/ui'
 import { Empty, Icon, Illo } from '../components/bits'
-
-// ---------------- Budget ----------------
-export function Budget() {
-  const { data, canEdit, refresh } = useTripCtx()
-  const toast = useToast()
-  const going = data.guests.filter((g) => g.rsvp === 'going')
-  const people = going.length ? going : data.guests
-  const [what, setWhat] = useState('')
-  const [amt, setAmt] = useState('')
-  const [payer, setPayer] = useState<string | null>(null)
-  const me = data.guests.find((g) => g.user_id && g.role === 'owner')
-  const payerId = payer && people.some((p) => p.id === payer) ? payer : people[0]?.id ?? me?.id ?? null
-
-  const total = data.expenses.reduce((a, e) => a + e.amount, 0)
-  const share = people.length ? total / people.length : 0
-  const bal = people.map((p) => ({ id: p.id, v: data.expenses.filter((e) => e.paid_by === p.id).reduce((a, e) => a + e.amount, 0) - share }))
-  const cred = bal.filter((b) => b.v > 0.005).map((b) => ({ ...b }))
-  const debt = bal.filter((b) => b.v < -0.005).map((b) => ({ id: b.id, v: -b.v }))
-  const settle: { from: string; to: string; amt: number }[] = []
-  for (const d of debt) for (const c of cred) {
-    if (d.v < 0.005 || c.v < 0.005) continue
-    const a = Math.min(d.v, c.v)
-    settle.push({ from: d.id, to: c.id, amt: Math.round(a * 100) / 100 }); d.v -= a; c.v -= a
-  }
-  const name = (id: string | null) => data.guests.find((g) => g.id === id)?.name ?? 'Someone'
-
-  async function add() {
-    const n = Number(amt.replace(/[^0-9.]/g, ''))
-    if (!what.trim() || !(n > 0)) { toast('Add what it was for and an amount'); return }
-    const { error } = await supabase.from('expenses').insert({ trip_id: data.trip.id, what: what.trim(), amount: n, paid_by: payerId })
-    if (error) { toast(errText(error)); return }
-    setWhat(''); setAmt(''); toast(`Added and split ${people.length} ways`); refresh()
-  }
-  async function remove(id: string) { await supabase.from('expenses').delete().eq('id', id); refresh() }
-
-  return (
-    <div className="stack enter">
-      <h2 className="h1">Budget</h2>
-      <div className="total-card">
-        <div><div className="small o85">Trip total</div><div className="big-num">{money(total)}</div></div>
-        <div className="right"><div className="small o85">Each of {people.length}</div><div className="big-num">{money(Math.round(share * 100) / 100)}</div></div>
-      </div>
-      <div className="eyebrow">Who owes whom</div>
-      {settle.length === 0 ? <div className="muted">Everyone is square.</div> : settle.map((s, i) => (
-        <div className="card pad row between" key={i}><span><b>{name(s.from)}</b> owes <b>{name(s.to)}</b></span><b>{money(s.amt)}</b></div>
-      ))}
-      <div className="eyebrow">Expenses · split evenly between everyone going</div>
-      {data.expenses.length === 0 && <Empty>No expenses yet.</Empty>}
-      {data.expenses.map((e) => (
-        <div className="line-row" key={e.id}>
-          <div className="grow"><div className="b">{e.what}</div><div className="muted small">Paid by {name(e.paid_by)}</div></div>
-          <b>{money(e.amount)}</b>
-          {canEdit && <button className="icon-btn sm" aria-label={`Delete ${e.what}`} onClick={() => remove(e.id)}><Icon name="close" size={14} /></button>}
-        </div>
-      ))}
-      {canEdit && people.length > 0 && (
-        <div className="card pad stack-sm">
-          <div className="b">Add an expense</div>
-          <div className="row gap">
-            <input className="input grow" value={what} onChange={(e) => setWhat(e.target.value)} placeholder="What for?" aria-label="What for" />
-            <input className="input w90" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="$0" inputMode="decimal" aria-label="Amount" />
-          </div>
-          <div className="row gap wrap"><span className="muted small">Paid by</span>
-            {people.map((p) => <button key={p.id} className={'chip' + (payerId === p.id ? ' on' : '')} onClick={() => setPayer(p.id)}>{p.name}</button>)}
-          </div>
-          <button className="btn primary big" onClick={add}>Add expense</button>
-        </div>
-      )}
-    </div>
-  )
-}
 
 // ---------------- Polls ----------------
 export function Polls() {
@@ -199,8 +128,8 @@ export function Lists() {
 export function More() {
   const { data, go, theme } = useTripCtx()
   const tiles: { v: View; label: string; sub: string; icon: string }[] = [
-    { v: 'places', label: 'Saved places', sub: `${data.places.length} places, voted by the group`, icon: 'places' },
-    { v: 'budget', label: 'Budget', sub: 'Split costs, see who owes whom', icon: 'budget' },
+    { v: 'places', label: 'Wishlist', sub: `${data.places.filter((p) => !p.day).length} places not on a day yet`, icon: 'places' },
+    { v: 'budget', label: 'Budget', sub: 'Cost per person, spending, who owes whom', icon: 'budget' },
     { v: 'polls', label: 'Polls', sub: `${data.polls.length} questions`, icon: 'polls' },
     { v: 'lists', label: 'Packing & to-dos', sub: `${data.items.filter((i) => !i.done).length} things left`, icon: 'lists' },
     { v: 'settings', label: 'Trip settings', sub: 'Dates, look & feel, invites', icon: 'settings' },

@@ -8,7 +8,7 @@ export interface Marker {
   lng: number
   color: string
   label?: string
-  kind: 'place' | 'stay' | 'idea'
+  kind: 'place' | 'stay' | 'idea' | 'wish'
   title: string
 }
 
@@ -31,7 +31,7 @@ function icon(m: Marker, selected: boolean): L.DivIcon {
   if (m.kind === 'idea') {
     return L.divIcon({ className: '', iconSize: [24, 24], iconAnchor: [12, 12], html: `<div class="mk mk-idea${s}" style="border-color:${m.color}"></div>` })
   }
-  return L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: `<div class="mk${s}" style="background:${m.color}">${m.label ?? ''}</div>` })
+  return L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: `<div class="mk${s}${m.kind === 'wish' ? ' mk-wish' : ''}" style="background:${m.color}">${m.label ?? ''}</div>` })
 }
 
 export default function MapView({ markers, route, routeColor, selectedId, onSelect, onLongPress, center, fitKey }: Props) {
@@ -45,9 +45,9 @@ export default function MapView({ markers, route, routeColor, selectedId, onSele
     if (!el.current) return
     const m = L.map(el.current, { zoomControl: false, attributionControl: true, tap: true } as L.MapOptions)
     L.control.zoom({ position: 'topright' }).addTo(m)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      maxZoom: 19, subdomains: 'abcd',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(m)
     m.on('contextmenu', (e: L.LeafletMouseEvent) => cb.current.onLongPress?.(e.latlng.lat, e.latlng.lng))
     layer.current = L.layerGroup().addTo(m)

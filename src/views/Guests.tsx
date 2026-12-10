@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useTripCtx } from '../lib/tripctx'
 import { GUEST_COLORS } from '../lib/themes'
 import { shortDate } from '../lib/dates'
-import { searchPlaces } from '../lib/geo'
+import { resolvePlace, searchPlaces } from '../lib/geo'
 import type { Guest, Role, Rsvp, SearchResult, Stay } from '../lib/types'
 import { errText, money, useToast } from '../lib/ui'
 import { Avatar, Empty, Icon, Sheet } from '../components/bits'
@@ -34,6 +34,17 @@ export default function Guests() {
     if (bed && room) bedOf.set(a.guest_id, `${room.name} · ${bed.kind}`)
   }
   const going = data.guests.filter((g) => g.rsvp === 'going').length
+  const openSpots = data.guests.filter((g) => g.placeholder).length
+
+  async function addSpots() {
+    const v = window.prompt('How many people are you expecting that you haven\u2019t named yet?', '4')
+    const n = Math.min(50, Math.max(0, Math.floor(Number(v))))
+    if (!n) return
+    const start = data.guests.length
+    const rows = Array.from({ length: n }, (_, i) => ({ trip_id: data.trip.id, name: `Guest ${start + i + 1}`, placeholder: true, rsvp: 'going', role: 'viewer', arrive: data.trip.start_date, leave: data.trip.end_date, color: '#9AA3AE' }))
+    const { error } = await supabase.from('guests').insert(rows)
+    if (error) toast(errText(error)); else { toast(`${n} open ${n === 1 ? 'spot' : 'spots'} added. Tap one to fill in a name later.`); refresh() }
+  }
   const maybe = data.guests.filter((g) => g.rsvp === 'maybe').length
   const spots = data.beds.reduce((a, b) => a + b.capacity, 0)
   const filled = data.assignments.length
@@ -87,21 +98,22 @@ export default function Guests() {
     <div className="stack enter">
       <h2 className="h1">Guests &amp; rooms</h2>
       <div className="row gap wrap">
-        <span className="stat">{going} going</span>
+        <span className="stat">{going} going{openSpots ? ` (${openSpots} unnamed)` : ''}</span>
         {maybe > 0 && <span className="stat">{maybe} maybe</span>}
         {spots > 0 && <span className="stat">{filled} of {spots} beds filled</span>}
       </div>
 
       <div className="two-col">
         <div className="stack-sm col">
-          <div className="row between"><div className="h3">Who's coming</div>{canEdit && <button className="btn outline sm" onClick={() => setEditGuest('new')}><Icon name="plus" size={14} /> Add guest</button>}</div>
+          <div className="row between wrap gap"><div className="h3">Who's coming</div>{canEdit && <span className="row gap"><button className="btn sm" onClick={addSpots}>+ Open spots</button><button className="btn outline sm" onClick={() => setEditGuest('new')}><Icon name="plus" size={14} /> Add guest</button></span>}</div>
+          {canEdit && data.guests.length < 3 && <div className="muted small">Don't know everyone yet? Add open spots for the headcount, plan rooms and the budget around them, then fill in names later.</div>}
           {data.guests.map((g) => {
             const mine = g.user_id === userId
             return (
-              <div className="card pad row gap top" key={g.id}>
-                <Avatar name={g.name} color={g.color} size={40} />
+              <div className={'card pad row gap top' + (g.placeholder ? ' placeholder-card' : '')} key={g.id}>
+                <Avatar name={g.placeholder ? '?' : g.name} color={g.color} size={40} />
                 <button className="plain left grow" onClick={() => (canEdit || mine) && setEditGuest(g)} disabled={!canEdit && !mine}>
-                  <span className="row gap wrap"><span className="b">{g.name}{mine ? ' (you)' : ''}</span><span className="muted small">{g.role === 'owner' ? 'Owner' : g.role === 'editor' ? 'Can edit' : 'Can view'}{!g.user_id ? ' · no account' : ''}</span></span>
+                  <span className="row gap wrap"><span className="b">{g.name}{mine ? ' (you)' : ''}</span><span className="muted small">{g.placeholder ? 'Open spot · tap to fill in' : (g.role === 'owner' ? 'Owner' : g.role === 'editor' ? 'Can edit' : 'Can view') + (!g.user_id ? ' · no account' : '')}</span></span>
                   <span className="muted small block">{g.arrive ? `Here ${shortDate(g.arrive)}${g.leave ? ' – ' + shortDate(g.leave) : ''}` : 'Dates not set'}</span>
                   {g.travel && <span className="small block">{g.travel}</span>}
                   <span className="small block b" style={{ color: bedOf.has(g.id) ? 'var(--muted)' : 'var(--accent)' }}>{bedOf.get(g.id) || (g.rsvp === 'going' || g.rsvp === 'maybe' ? (spots ? 'No bed yet' : '') : '')}</span>
@@ -209,7 +221,7 @@ function GuestSheet({ guest, onClose }: { guest: Guest | 'new' | null; onClose: 
   const [f, setF] = useState({ name: '', email: '', phone: '', rsvp: 'invited' as Rsvp, role: 'viewer' as Role, arrive: '', leave: '', travel: '' })
   useEffect(() => {
     if (!guest) return
-    setF(g ? { name: g.name, email: g.email || '', phone: g.phone || '', rsvp: g.rsvp, role: g.role, arrive: g.arrive || '', leave: g.leave || '', travel: g.travel || '' }
+    setF(g ? { name: g.placeholder ? '' : g.name, email: g.email || '', phone: g.phone || '', rsvp: g.rsvp, role: g.role, arrive: g.arrive || '', leave: g.leave || '', travel: g.travel || '' }
       : { name: '', email: '', phone: '', rsvp: 'invited', role: 'viewer', arrive: data.trip.start_date || '', leave: data.trip.end_date || '', travel: '' })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guest])
@@ -217,16 +229,17 @@ function GuestSheet({ guest, onClose }: { guest: Guest | 'new' | null; onClose: 
   const mine = g?.user_id === userId
 
   async function save() {
-    if (!f.name.trim()) { toast('Add a name'); return }
+    const name = f.name.trim() || (g ? g.name : `Guest ${data.guests.length + 1}`)
+    const named = !!f.name.trim() && !(g?.placeholder && f.name.trim() === g.name)
     let res
     if (!g) {
-      res = await supabase.from('guests').insert({ trip_id: data.trip.id, name: f.name.trim(), email: f.email.trim() || null, phone: f.phone.trim() || null, rsvp: f.rsvp, role: 'viewer', arrive: f.arrive || null, leave: f.leave || null, travel: f.travel.trim() || null, color: GUEST_COLORS[data.guests.length % GUEST_COLORS.length] })
+      res = await supabase.from('guests').insert({ trip_id: data.trip.id, name, placeholder: !f.name.trim(), email: f.email.trim() || null, phone: f.phone.trim() || null, rsvp: f.rsvp, role: 'viewer', arrive: f.arrive || null, leave: f.leave || null, travel: f.travel.trim() || null, color: GUEST_COLORS[data.guests.length % GUEST_COLORS.length] })
     } else if (canEdit) {
-      const patch: Partial<Guest> = { name: f.name.trim(), email: f.email.trim() || null, phone: f.phone.trim() || null, rsvp: f.rsvp, arrive: f.arrive || null, leave: f.leave || null, travel: f.travel.trim() || null }
+      const patch: Partial<Guest> = { name, ...(g.placeholder && named ? { placeholder: false } : {}), email: f.email.trim() || null, phone: f.phone.trim() || null, rsvp: f.rsvp, arrive: f.arrive || null, leave: f.leave || null, travel: f.travel.trim() || null }
       if (isOwner && g.role !== 'owner') patch.role = f.role
       res = await supabase.from('guests').update(patch).eq('id', g.id)
     } else {
-      res = await supabase.rpc('update_my_guest', { p_trip: data.trip.id, p_name: f.name.trim(), p_phone: f.phone.trim() || null, p_rsvp: f.rsvp, p_arrive: f.arrive || null, p_leave: f.leave || null, p_travel: f.travel.trim() || null })
+      res = await supabase.rpc('update_my_guest', { p_trip: data.trip.id, p_name: name, p_phone: f.phone.trim() || null, p_rsvp: f.rsvp, p_arrive: f.arrive || null, p_leave: f.leave || null, p_travel: f.travel.trim() || null })
     }
     if (res.error) { toast(errText(res.error)); return }
     toast('Saved'); refresh(); onClose()
@@ -238,10 +251,10 @@ function GuestSheet({ guest, onClose }: { guest: Guest | 'new' | null; onClose: 
   }
 
   return (
-    <Sheet open size={size} onClose={onClose} title={g ? (mine ? 'Your details' : g.name) : 'Add a guest'}>
+    <Sheet open size={size} onClose={onClose} title={g ? (mine ? 'Your details' : g.placeholder ? 'Fill in this spot' : g.name) : 'Add a guest'}>
       <div className="stack">
         {!g && <div className="muted small">For people without an account (like Grandpa), or to save a spot before they join. If they sign in later with this email, they're matched up.</div>}
-        <label className="field"><span className="label">Name</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <label className="field"><span className="label">Name</span><input value={f.name} placeholder={g?.placeholder ? 'Who is this?' : 'Leave blank to add an open spot'} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <div className="row gap">
           <label className="field grow"><span className="label">Email</span><input type="email" value={f.email} disabled={!!g?.user_id} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
           <label className="field grow"><span className="label">Phone</span><input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
@@ -271,7 +284,7 @@ function GuestSheet({ guest, onClose }: { guest: Guest | 'new' | null; onClose: 
   )
 }
 
-function StaySheet({ stay, onClose }: { stay: Stay | 'new' | null; onClose: () => void }) {
+export function StaySheet({ stay, onClose }: { stay: Stay | 'new' | null; onClose: () => void }) {
   const { data, size, refresh } = useTripCtx()
   const toast = useToast()
   const s = stay === 'new' ? null : stay
@@ -322,7 +335,7 @@ function StaySheet({ stay, onClose }: { stay: Stay | 'new' | null; onClose: () =
         {results.length > 0 && (
           <div className="results">
             {results.slice(0, 5).map((r) => (
-              <button key={r.key} className="result" onClick={() => { setF({ ...f, address: [r.name, r.address].filter(Boolean).join(', '), lat: r.lat, lng: r.lng, name: f.name || r.name }); setQ(''); setResults([]) }}>
+              <button key={r.key} className="result" onClick={async () => { const d = await resolvePlace(r).catch(() => r); setF({ ...f, address: [d.name, d.address].filter(Boolean).join(', '), lat: Number.isNaN(d.lat) ? null : d.lat, lng: Number.isNaN(d.lng) ? null : d.lng, name: f.name || d.name }); setQ(''); setResults([]) }}>
                 <Icon name="pin" size={16} /><span className="grow"><span className="b">{r.name}</span><span className="muted small block">{r.address}</span></span>
               </button>
             ))}

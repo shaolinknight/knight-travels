@@ -1,19 +1,27 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { CATS } from '../lib/themes'
 import { minutes, shortDate } from '../lib/dates'
+import { distanceLabel } from '../lib/geo'
+import { baseStay, stayForNight } from '../lib/stays'
 import { supabase } from '../lib/supabase'
 import { useTripCtx } from '../lib/tripctx'
+import type { Place, Stay } from '../lib/types'
 import { errText, useToast } from '../lib/ui'
 import { Empty, Icon } from '../components/bits'
+import { StaySheet } from './Guests'
+import ImportPlan from './ImportPlan'
+
+type Row = { kind: 'place'; p: Place; t: number } | { kind: 'in' | 'out'; s: Stay; t: number }
 
 export default function Plan() {
   const { data, days, dayIndex, setDayIndex, canEdit, openAdd, openPlace, select, size, go, setMapFilter, refresh } = useTripCtx()
   const toast = useToast()
+  const [staySheet, setStaySheet] = useState<Stay | 'new' | null>(null)
+  const [importing, setImporting] = useState(false)
   const day = days[Math.min(dayIndex, days.length - 1)]
 
   const stops = useMemo(() => (day ? data.places.filter((p) => p.day === day.date).sort((a, b) => minutes(a.time) - minutes(b.time) || a.sort - b.sort) : []), [data.places, day])
-  const unscheduled = data.places.filter((p) => !p.day).length
-  const stay = data.stays.find((s) => day && s.check_in && s.check_out && s.check_in <= day.date && day.date <= s.check_out) || data.stays[0]
+  const wishlist = data.places.filter((p) => !p.day).length
 
   if (!days.length) {
     return (
@@ -27,16 +35,19 @@ export default function Plan() {
     )
   }
 
+  const night = stayForNight(data.stays, day.date)
+  const from = baseStay(data.stays, day.date)
+  const rows: Row[] = stops.map((p) => ({ kind: 'place' as const, p, t: minutes(p.time) }))
+  for (const s of data.stays) {
+    if (s.check_out === day.date) rows.push({ kind: 'out', s, t: s.check_out_time ? minutes(s.check_out_time) : 600 })
+    if (s.check_in === day.date) rows.push({ kind: 'in', s, t: s.check_in_time ? minutes(s.check_in_time) : 900 })
+  }
+  rows.sort((a, b) => a.t - b.t)
+  let n = 0
+
   async function unschedule(id: string, name: string) {
     const { error } = await supabase.from('places').update({ day: null, time: null }).eq('id', id)
-    if (error) toast(errText(error)); else { toast(`${name} taken off Day ${day.index + 1}`); refresh() }
-  }
-
-  let stayNote = ''
-  if (stay) {
-    if (stay.check_in === day.date) stayNote = 'Check-in' + (stay.check_in_time ? ' at ' + stay.check_in_time : ' today')
-    else if (stay.check_out === day.date) stayNote = 'Check-out' + (stay.check_out_time ? ' by ' + stay.check_out_time : ' today')
-    else stayNote = stay.address || (stay.check_in ? `${shortDate(stay.check_in)} – ${shortDate(stay.check_out)}` : '')
+    if (error) toast(errText(error)); else { toast(`${name} moved back to the wishlist`); refresh() }
   }
 
   return (
@@ -55,35 +66,63 @@ export default function Plan() {
           <div className="eyebrow">Day {day.index + 1} · {day.long}</div>
           <h2 className="h1">{stops.length ? `${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}` : 'Open day'}</h2>
         </div>
-        {size !== 'desktop' && stops.some((s) => s.lat != null) && (
+        {size !== 'desktop' && (stops.some((s) => s.lat != null) || from?.lat != null) && (
           <button className="btn pill" onClick={() => { setMapFilter(day.date); go('map') }}><Icon name="map" size={16} /> Map</button>
         )}
       </div>
 
-      {stay && (
-        <button className="card row gap stay-strip" onClick={() => go('guests')}>
-          <span className="sq accent"><Icon name="home" size={17} /></span>
-          <span className="grow left"><span className="b block">{stay.name}</span><span className="muted small">{stayNote || 'Tap to see rooms'}</span></span>
-          <span className="link-txt">Rooms</span>
+      {night ? (
+        <button className="card row gap stay-strip" onClick={() => { select('stay:' + night.id, { showMap: true }) }}>
+          <span className="sq accent"><Icon name="bed" size={17} /></span>
+          <span className="grow left"><span className="muted small block">Tonight</span><span className="b block">{night.name}</span></span>
+          <span className="link-txt">On map</span>
+        </button>
+      ) : data.stays.length > 0 ? (
+        day.index < days.length - 1 && <div className="tip small">No stay booked for the night of {shortDate(day.date)}. {canEdit && <button className="link-btn" onClick={() => setStaySheet('new')}>Add one</button>}</div>
+      ) : canEdit && (
+        <button className="add-row" onClick={() => setStaySheet('new')}>
+          <span className="sq soft"><Icon name="bed" size={18} /></span>
+          <span className="grow left"><span className="b block">Add where you're staying</span><span className="muted small">Hotel, Airbnb or cabin. You'll see how far everything is from it.</span></span>
         </button>
       )}
 
-      {stops.length > 0 ? (
+      {rows.length > 0 ? (
         <div className="timeline">
-          {stops.map((p, i) => (
-            <div className="t-row" key={p.id}>
-              <div className="t-rail"><span className="t-num" style={{ background: CATS[p.category].color }}>{i + 1}</span><span className="t-line" /></div>
-              <div className="card t-card">
-                <button className="t-main" onClick={() => openPlace(p)}>
-                  <span className="muted small b">{p.time || 'Anytime'}</span>
-                  <span className="b block t-name">{p.name}</span>
-                  <span className="muted small block">{CATS[p.category].label}{p.address ? ' · ' + p.address.split(',')[0] : ''}</span>
-                  {p.notes && <span className="small block note">{p.notes}</span>}
-                </button>
-                {canEdit && <button className="icon-btn" aria-label={`Take ${p.name} off this day`} onClick={() => unschedule(p.id, p.name)}><Icon name="close" size={18} /></button>}
+          {rows.map((r) => {
+            if (r.kind !== 'place') {
+              const t = r.kind === 'in' ? r.s.check_in_time : r.s.check_out_time
+              return (
+                <div className="t-row" key={r.kind + r.s.id}>
+                  <div className="t-rail"><span className="t-num stay-num"><Icon name="home" size={14} stroke={2.4} /></span><span className="t-line" /></div>
+                  <button className="card t-card stay-card" onClick={() => canEdit && setStaySheet(r.s)}>
+                    <span className="t-main">
+                      <span className="muted small b">{t || (r.kind === 'in' ? 'Check-in' : 'Check-out')}</span>
+                      <span className="b block t-name">{r.kind === 'in' ? 'Check in' : 'Check out'} · {r.s.name}</span>
+                      {r.s.confirmation && <span className="muted small block">Confirmation {r.s.confirmation}</span>}
+                    </span>
+                  </button>
+                </div>
+              )
+            }
+            const p = r.p
+            n += 1
+            const dist = from ? distanceLabel(from, p) : null
+            return (
+              <div className="t-row" key={p.id}>
+                <div className="t-rail"><span className="t-num" style={{ background: CATS[p.category].color }}>{n}</span><span className="t-line" /></div>
+                <div className="card t-card">
+                  <button className="t-main" onClick={() => openPlace(p)}>
+                    <span className="muted small b">{p.time || 'Anytime'}</span>
+                    <span className="b block t-name">{p.name}</span>
+                    <span className="muted small block">{CATS[p.category].label}{p.address ? ' · ' + p.address.split(',')[0] : ''}</span>
+                    {dist && <span className="small block dist"><Icon name="home" size={13} /> {dist}</span>}
+                    {p.notes && <span className="small block note">{p.notes}</span>}
+                  </button>
+                  {canEdit && <button className="icon-btn" aria-label={`Move ${p.name} back to the wishlist`} onClick={() => unschedule(p.id, p.name)}><Icon name="close" size={18} /></button>}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       ) : (
         <Empty>Nothing planned for {day.dow} yet.</Empty>
@@ -97,9 +136,13 @@ export default function Plan() {
       )}
 
       <div className="row gap wrap">
+        <button className="btn ghost" onClick={() => go('places')}><Icon name="places" size={16} /> Wishlist{wishlist ? ` · ${wishlist} not planned` : ''}</button>
         <button className="btn ghost" onClick={() => go('discover')}><Icon name="sparkle" size={16} /> Ideas for this day</button>
-        <button className="btn ghost" onClick={() => go('places')}>{unscheduled ? `${unscheduled} saved ${unscheduled === 1 ? 'place isn’t' : 'places aren’t'} on a day` : 'Saved places'}</button>
+        {canEdit && <button className="btn ghost" onClick={() => setImporting(true)}><Icon name="lists" size={16} /> Import a plan</button>}
       </div>
+
+      <StaySheet stay={staySheet} onClose={() => setStaySheet(null)} />
+      <ImportPlan open={importing} onClose={() => setImporting(false)} />
     </div>
   )
 }

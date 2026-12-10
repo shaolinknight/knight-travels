@@ -19,7 +19,7 @@ export default function Home({ userId, email, navigate }: { userId: string; emai
   const [creating, setCreating] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
 
-  useEffect(() => { if (root.current) applyTheme(root.current, THEMES.city); document.title = 'Knight Travels' }, [])
+  useEffect(() => { applyTheme(null, THEMES.city); document.title = 'Knight Travels' }, [])
 
   async function load() {
     const [{ data: mine, error }, { data: prof }] = await Promise.all([

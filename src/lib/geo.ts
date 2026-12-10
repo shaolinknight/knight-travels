@@ -1,4 +1,5 @@
 import type { Category, SearchResult } from './types'
+import { googleDetails, googleFind, googleSuggest, hasGoogle } from './google'
 
 // Free place search from OpenStreetMap data (Photon by Komoot). Swap for Google Places later.
 const PHOTON = 'https://photon.komoot.io'
@@ -37,7 +38,7 @@ function toResult(f: PhotonFeature): SearchResult {
   }
 }
 
-export async function searchPlaces(q: string, near?: { lat: number | null; lng: number | null }, signal?: AbortSignal, opts?: { cities?: boolean }): Promise<SearchResult[]> {
+async function photonSearch(q: string, near?: { lat: number | null; lng: number | null }, signal?: AbortSignal, opts?: { cities?: boolean }): Promise<SearchResult[]> {
   const u = new URL(PHOTON + '/api/')
   u.searchParams.set('q', q)
   u.searchParams.set('limit', '8')
@@ -75,4 +76,46 @@ export async function reverseGeocode(lat: number, lng: number): Promise<SearchRe
 export function gmapsLink(name: string, lat?: number | null, lng?: number | null): string {
   const q = lat != null && lng != null ? `${name} ${lat},${lng}` : name
   return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q)
+}
+
+// Search as you type: Google when a key is set, otherwise OpenStreetMap (Photon).
+export async function searchPlaces(q: string, near?: { lat: number | null; lng: number | null }, signal?: AbortSignal, opts?: { cities?: boolean }): Promise<SearchResult[]> {
+  if (hasGoogle() && !opts?.cities) {
+    try { return await googleSuggest(q, near) } catch { /* fall back below */ }
+  }
+  return photonSearch(q, near, signal, opts)
+}
+
+// Google suggestions arrive without coordinates; this fills them in.
+export async function resolvePlace(r: SearchResult): Promise<SearchResult> {
+  if (!Number.isNaN(r.lat) || !r.placeId) return r
+  const d = await googleDetails(r.placeId)
+  return d ? { ...d, category: d.category === 'other' ? r.category : d.category } : r
+}
+
+// Find one place by name (used for ideas and imports).
+export async function findPlace(text: string, near?: { lat: number; lng: number } | null, maxKm = 120): Promise<SearchResult | null> {
+  if (hasGoogle()) {
+    try { const r = await googleFind(text, near); if (r && (!near || km(near, r) < maxKm)) return r } catch { /* fall back */ }
+  }
+  try {
+    const res = await photonSearch(text, near ?? undefined)
+    return res.find((h) => !near || km(near, h) < maxKm) ?? null
+  } catch { return null }
+}
+
+export function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const r = 6371, dLat = ((b.lat - a.lat) * Math.PI) / 180, dLng = ((b.lng - a.lng) * Math.PI) / 180
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2
+  return 2 * r * Math.asin(Math.sqrt(x))
+}
+
+// "0.6 mi · 13 min walk" — straight-line distance, so walk times are a rough guide.
+export function distanceLabel(a: { lat: number | null; lng: number | null }, b: { lat: number | null; lng: number | null }): string | null {
+  if (a.lat == null || a.lng == null || b.lat == null || b.lng == null) return null
+  const mi = km({ lat: a.lat, lng: a.lng }, { lat: b.lat, lng: b.lng }) * 0.621371 * 1.25
+  if (mi < 0.1) return 'right by your stay'
+  if (mi <= 2) return `${mi.toFixed(1)} mi · ${Math.max(1, Math.round((mi / 3) * 60))} min walk`
+  if (mi <= 60) return `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} mi · ~${Math.max(5, Math.round((mi / 25) * 60))} min drive`
+  return `${Math.round(mi)} mi away`
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { searchPlaces } from '../lib/geo'
+import { distanceLabel, resolvePlace, searchPlaces } from '../lib/geo'
+import { baseStay } from '../lib/stays'
 import { CATS, PICKABLE_CATS } from '../lib/themes'
 import { TIME_PRESETS, fromInputTime } from '../lib/dates'
 import { supabase } from '../lib/supabase'
@@ -8,14 +9,14 @@ import type { Category, SearchResult } from '../lib/types'
 import { errText, useToast } from '../lib/ui'
 import { Icon, Sheet } from './bits'
 
-type Picked = { name: string; address: string; lat: number | null; lng: number | null; category: Category }
+type Picked = { name: string; address: string; lat: number | null; lng: number | null; category: Category; placeId?: string; url?: string }
 
 function isIdea(x: SearchResult | Idea): x is Idea {
   return (x as Idea).why !== undefined
 }
 
 export default function AddPlace({ open, onClose, defaultDay, prefill }: { open: boolean; onClose: () => void; defaultDay: string | null; prefill: SearchResult | Idea | null }) {
-  const { data, days, size, refresh } = useTripCtx()
+  const { data, days, size, refresh, canEdit } = useTripCtx()
   const toast = useToast()
   const [q, setQ] = useState('')
   const [results, setResults] = useState<SearchResult[]>([])
@@ -27,12 +28,13 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
   const [time, setTime] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
+  const [resolving, setResolving] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   // reset when opened
   useEffect(() => {
     if (!open) return
-    setQ(''); setResults([]); setSearchErr(null); setNotes(''); setTime(null); setDay(defaultDay)
+    setQ(''); setResults([]); setSearchErr(null); setNotes(''); setTime(null); setDay(canEdit ? defaultDay : null)
     if (prefill) {
       const p: Picked = isIdea(prefill)
         ? { name: prefill.name, address: prefill.area, lat: prefill.lat ?? null, lng: prefill.lng ?? null, category: prefill.category }
@@ -53,7 +55,9 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
     setSearching(true)
     const t = window.setTimeout(async () => {
       try {
-        const r = await searchPlaces(text, { lat: data.trip.lat, lng: data.trip.lng }, ctl.signal)
+        const st = baseStay(data.stays, day)
+        const near = st?.lat != null ? { lat: st.lat, lng: st.lng } : { lat: data.trip.lat, lng: data.trip.lng }
+        const r = await searchPlaces(text, near, ctl.signal)
         setResults(r); setSearchErr(null)
       } catch (e) {
         if (!ctl.signal.aborted) setSearchErr(errText(e))
@@ -62,11 +66,15 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
       }
     }, 280)
     return () => { ctl.abort(); window.clearTimeout(t) }
-  }, [q, open, picked, data.trip.lat, data.trip.lng])
+  }, [q, open, picked, data.trip.lat, data.trip.lng, data.stays, day])
 
-  function choose(r: SearchResult) {
+  async function choose(r0: SearchResult) {
+    setResolving(true)
+    let r = r0
+    try { r = await resolvePlace(r0) } catch { /* keep what we have */ }
+    setResolving(false)
     const c = r.category === 'stay' || r.category === 'other' ? 'sight' : r.category
-    setPicked({ name: r.name, address: r.address, lat: r.lat, lng: r.lng, category: c })
+    setPicked({ name: r.name, address: r.address, lat: Number.isNaN(r.lat) ? null : r.lat, lng: Number.isNaN(r.lng) ? null : r.lng, category: c, placeId: r.placeId, url: r.url })
     setCat(c)
   }
 
@@ -75,12 +83,13 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
     setSaving(true)
     const { error } = await supabase.from('places').insert({
       trip_id: data.trip.id, name: picked.name, address: picked.address || null, lat: picked.lat, lng: picked.lng,
-      category: cat, day, time: day ? time : null, notes: notes.trim() || null,
+      category: cat, day: canEdit ? day : null, time: canEdit && day ? time : null, notes: notes.trim() || null,
+      url: picked.url ?? null, google_place_id: picked.placeId ?? null,
     })
     setSaving(false)
     if (error) { toast(errText(error)); return }
     const d = days.find((x) => x.date === day)
-    toast(d ? `${picked.name} added to Day ${d.index + 1}` : `${picked.name} saved`)
+    toast(d ? `${picked.name} added to Day ${d.index + 1}` : `${picked.name} added to the wishlist`)
     refresh()
     onClose()
   }
@@ -94,7 +103,7 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
             <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${data.trip.destination || 'places'}…`} aria-label="Search for a place" enterKeyHint="search" autoComplete="off" />
             {q && <button className="icon-btn sm" aria-label="Clear" onClick={() => { setQ(''); input.current?.focus() }}><Icon name="close" size={16} /></button>}
           </label>
-          {searching && <div className="muted small pulse">Searching…</div>}
+          {(searching || resolving) && <div className="muted small pulse">{resolving ? 'Getting the details…' : 'Searching…'}</div>}
           {searchErr && <div className="muted small">{searchErr}</div>}
           <div className="results">
             {results.map((r) => (
@@ -129,6 +138,7 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
             <div className="grow">
               <div className="b">{picked.name}</div>
               <div className="muted small">{picked.address || (picked.lat == null ? 'No map pin' : 'Pinned on the map')}</div>
+              {(() => { const st = baseStay(data.stays, day ?? days[0]?.date); const dl = st ? distanceLabel(st, picked) : null; return dl ? <div className="small b dist"><Icon name="home" size={13} /> {dl} from {st?.name}</div> : null })()}
             </div>
             {!prefill && <button className="link-btn" onClick={() => setPicked(null)}>Change</button>}
           </div>
@@ -142,9 +152,11 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
             ))}
           </div>
 
+          {!canEdit && <div className="tip">This goes on the group's wishlist. Whoever is planning can put it on a day.</div>}
+          {canEdit && <>
           <div className="label">Which day</div>
           <div className="chips scroll-x">
-            <button className={'chip' + (day === null ? ' on' : '')} aria-pressed={day === null} onClick={() => setDay(null)}>Just save it</button>
+            <button className={'chip' + (day === null ? ' on' : '')} aria-pressed={day === null} onClick={() => setDay(null)}>Wishlist (no day yet)</button>
             {days.map((d) => (
               <button key={d.date} className={'chip' + (day === d.date ? ' on' : '')} aria-pressed={day === d.date} onClick={() => setDay(d.date)}>Day {d.index + 1} · {d.dow}</button>
             ))}
@@ -166,6 +178,7 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
               {time && <div className="muted small">Set for {time}</div>}
             </>
           )}
+          </>}
 
           <label className="field">
             <span className="label">Note (optional)</span>
@@ -173,7 +186,7 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
           </label>
 
           <button className="btn primary big" disabled={saving} onClick={save}>
-            {saving ? 'Adding…' : day ? `Add to Day ${(days.find((d) => d.date === day)?.index ?? 0) + 1}` : 'Save place'}
+            {saving ? 'Adding…' : canEdit && day ? `Add to Day ${(days.find((d) => d.date === day)?.index ?? 0) + 1}` : 'Add to the wishlist'}
           </button>
         </div>
       )}

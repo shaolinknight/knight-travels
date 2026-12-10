@@ -14,6 +14,7 @@ export interface Trip {
   vibe: Vibe
   created_by: string | null
   created_at?: string
+  headcount?: number | null
 }
 
 export interface Guest {
@@ -29,6 +30,7 @@ export interface Guest {
   leave: string | null
   travel: string | null
   color: string | null
+  placeholder?: boolean
 }
 
 export interface Place {
@@ -46,6 +48,7 @@ export interface Place {
   sort: number
   added_by: string | null
   created_at: string
+  google_place_id?: string | null
 }
 
 export interface PlaceVote { place_id: string; user_id: string; value: number }
@@ -70,7 +73,9 @@ export interface Stay {
 export interface Room { id: string; trip_id: string; stay_id: string; name: string; sort: number }
 export interface Bed { id: string; trip_id: string; room_id: string; kind: string; capacity: number; sort: number }
 export interface BedAssignment { guest_id: string; bed_id: string; trip_id: string }
-export interface Expense { id: string; trip_id: string; what: string; amount: number; paid_by: string | null; created_at: string }
+export interface Expense { id: string; trip_id: string; what: string; amount: number; paid_by: string | null; category: string | null; created_at: string }
+export type Basis = 'total' | 'per_person' | 'per_night' | 'per_person_day' | 'per_day'
+export interface BudgetLine { id: string; trip_id: string; category: string; label: string | null; amount: number; basis: Basis; sort: number }
 export interface Poll { id: string; trip_id: string; question: string; created_by: string | null; created_at: string }
 export interface PollOption { id: string; poll_id: string; trip_id: string; label: string; sort: number }
 export interface PollVote { poll_id: string; option_id: string; user_id: string }
@@ -90,6 +95,7 @@ export interface TripData {
   options: PollOption[]
   pollVotes: PollVote[]
   items: ListItem[]
+  budget: BudgetLine[]
 }
 
 export interface SearchResult {
@@ -99,4 +105,6 @@ export interface SearchResult {
   lat: number
   lng: number
   category: Category
+  placeId?: string
+  url?: string
 }

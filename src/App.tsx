@@ -41,7 +41,7 @@ function SignIn() {
   const [showCode, setShowCode] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  useEffect(() => { if (root.current) applyTheme(root.current, THEMES.beach) }, [])
+  useEffect(() => { applyTheme(null, THEMES.beach) }, [])
 
   async function send() {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setMsg('Enter your email address'); return }
@@ -100,7 +100,7 @@ function Join({ code, navigate }: { code: string; navigate: (p: string, replace?
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const theme = THEMES[preview?.vibe ?? 'city']
-  useEffect(() => { if (root.current) applyTheme(root.current, theme) }, [theme])
+  useEffect(() => { applyTheme(null, theme) }, [theme])
   useEffect(() => {
     supabase.rpc('trip_preview', { p_code: code }).then(({ data, error }) => {
       if (error || !data?.length) setErr('That invite link is not valid anymore. Ask for a new one.')
