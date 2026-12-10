@@ -49,7 +49,7 @@ export default function Discover() {
         const st = baseStay(data.stays, kind === 'near' ? day?.date : days[0]?.date)
         const center = st?.lat != null && st.lng != null ? { lat: st.lat, lng: st.lng } : data.trip.lat != null && data.trip.lng != null ? { lat: data.trip.lat, lng: data.trip.lng } : null
         list = await Promise.all(list.map(async (idea) => {
-          const hit = await findPlace(`${idea.name} ${idea.area || ''}`.trim(), center, kind === 'daytrips' ? 400 : 80)
+          const hit = await findPlace(`${idea.name} ${idea.area || ''}`.trim(), center, kind === 'daytrips' ? 400 : 80, data.trip.region_codes)
           return hit ? { ...idea, lat: hit.lat, lng: hit.lng } : idea
         }))
         if (cancel) return

@@ -57,13 +57,13 @@ export default function ImportPlan({ open, onClose }: { open: boolean; onClose: 
     for (let k = 0; k < chosen.length; k++) {
       const it = chosen[k]
       setProgress(`Finding ${k + 1} of ${chosen.length} on the map: ${it.name}`)
-      const hit = await findPlace(`${it.name}${it.city ? ' ' + it.city : ''}`, center, 1500)
+      const hit = await findPlace(`${it.name}${it.city ? ' ' + it.city : ''}`, center, 1500, data.trip.region_codes)
       if (hit) found++
       rows.push({ trip_id: data.trip.id, name: it.name, address: hit?.address || it.city || null, lat: hit?.lat ?? null, lng: hit?.lng ?? null, category: it.category, day: it.date, time: it.date ? it.time : null, notes: it.notes, url: hit?.url ?? null, google_place_id: hit?.placeId ?? null })
     }
     for (const s of stays) {
       setProgress(`Finding your stay: ${s.name}`)
-      const hit = await findPlace(`${s.name}${s.city ? ' ' + s.city : ''}`, center, 1500)
+      const hit = await findPlace(`${s.name}${s.city ? ' ' + s.city : ''}`, center, 1500, data.trip.region_codes)
       const { error } = await supabase.from('stays').insert({ trip_id: data.trip.id, name: s.name, address: hit?.address || s.city, lat: hit?.lat ?? null, lng: hit?.lng ?? null, check_in: s.check_in && dates.includes(s.check_in) ? s.check_in : null, check_out: s.check_out, cost: s.cost })
       if (error) toast(errText(error))
     }

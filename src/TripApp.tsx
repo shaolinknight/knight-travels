@@ -9,6 +9,7 @@ import { Avatar, Icon, Illo, Loader } from './components/bits'
 import TripMap from './components/TripMap'
 import AddPlace from './components/AddPlace'
 import PlaceSheet from './components/PlaceSheet'
+import PoiSheet from './components/PoiSheet'
 import Plan from './views/Plan'
 import Discover from './views/Discover'
 import Places from './views/Places'
@@ -46,6 +47,7 @@ export default function TripApp({ tripId, viewParam, userId, navigate }: { tripI
   const [ideas, setIdeas] = useState<Idea[]>([])
   const [add, setAdd] = useState<{ open: boolean; day: string | null; prefill: SearchResult | Idea | null }>({ open: false, day: null, prefill: null })
   const [placeId, setPlaceId] = useState<string | null>(null)
+  const [poi, setPoi] = useState<string | null>(null)
   const [synced, setSynced] = useState(false)
 
   // remember the last vibe so the loader matches the trip even before it loads
@@ -103,6 +105,7 @@ export default function TripApp({ tripId, viewParam, userId, navigate }: { tripI
     mapFilter, setMapFilter, ideas, setIdeas,
     openAdd: (o) => setAdd({ open: true, day: o?.day ?? null, prefill: o?.prefill ?? null }),
     openPlace: (p: Place) => setPlaceId(p.id),
+    openPoi: (id: string) => setPoi(id),
     refresh,
   }
   const syncLabel = !live ? 'Reconnecting…' : synced ? 'Synced just now' : 'Live on all devices'
@@ -204,6 +207,7 @@ export default function TripApp({ tripId, viewParam, userId, navigate }: { tripI
         )}
 
         <AddPlace open={add.open} defaultDay={add.day} prefill={add.prefill} onClose={() => setAdd({ open: false, day: null, prefill: null })} />
+        <PoiSheet placeId={poi} onClose={() => setPoi(null)} />
         <PlaceSheet place={data.places.find((p) => p.id === placeId) ?? null} onClose={() => setPlaceId(null)} />
       </div>
     </TripContext.Provider>

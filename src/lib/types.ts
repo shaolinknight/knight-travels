@@ -15,6 +15,7 @@ export interface Trip {
   created_by: string | null
   created_at?: string
   headcount?: number | null
+  region_codes?: string[]
 }
 
 export interface Guest {
@@ -107,4 +108,6 @@ export interface SearchResult {
   category: Category
   placeId?: string
   url?: string
+  distanceM?: number
+  countryCode?: string
 }

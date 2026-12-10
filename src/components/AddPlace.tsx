@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { distanceLabel, resolvePlace, searchPlaces } from '../lib/geo'
+import { distanceLabel, milesLabel, regionName, resolvePlace, searchPlaces } from '../lib/geo'
+import PlaceInfoView from './PlaceInfo'
 import { baseStay } from '../lib/stays'
 import { CATS, PICKABLE_CATS } from '../lib/themes'
 import { TIME_PRESETS, fromInputTime } from '../lib/dates'
@@ -38,7 +39,7 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
     if (prefill) {
       const p: Picked = isIdea(prefill)
         ? { name: prefill.name, address: prefill.area, lat: prefill.lat ?? null, lng: prefill.lng ?? null, category: prefill.category }
-        : { name: prefill.name, address: prefill.address, lat: prefill.lat, lng: prefill.lng, category: prefill.category === 'stay' ? 'other' : prefill.category }
+        : { name: prefill.name, address: prefill.address, lat: Number.isNaN(prefill.lat) ? null : prefill.lat, lng: Number.isNaN(prefill.lng) ? null : prefill.lng, category: prefill.category === 'stay' ? 'other' : prefill.category, placeId: prefill.placeId, url: prefill.url }
       setPicked(p); setCat(p.category === 'other' ? 'sight' : p.category)
     } else {
       setPicked(null)
@@ -55,9 +56,9 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
     setSearching(true)
     const t = window.setTimeout(async () => {
       try {
-        const st = baseStay(data.stays, day)
+        const st = baseStay(data.stays, day ?? days[0]?.date)
         const near = st?.lat != null ? { lat: st.lat, lng: st.lng } : { lat: data.trip.lat, lng: data.trip.lng }
-        const r = await searchPlaces(text, near, ctl.signal)
+        const r = await searchPlaces(text, { near, origin: st?.lat != null ? near : null, regions: data.trip.region_codes, radiusKm: st ? 15 : 40, signal: ctl.signal })
         setResults(r); setSearchErr(null)
       } catch (e) {
         if (!ctl.signal.aborted) setSearchErr(errText(e))
@@ -100,7 +101,7 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
         <div className="stack">
           <label className="search-field big">
             <Icon name="search" size={20} />
-            <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${data.trip.destination || 'places'}…`} aria-label="Search for a place" enterKeyHint="search" autoComplete="off" />
+            <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${(data.trip.region_codes?.length ? data.trip.region_codes.map(regionName).join(' & ') : data.trip.destination) || 'places'}…`} aria-label="Search for a place" enterKeyHint="search" autoComplete="off" />
             {q && <button className="icon-btn sm" aria-label="Clear" onClick={() => { setQ(''); input.current?.focus() }}><Icon name="close" size={16} /></button>}
           </label>
           {(searching || resolving) && <div className="muted small pulse">{resolving ? 'Getting the details…' : 'Searching…'}</div>}
@@ -111,7 +112,7 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
                 <span className="dot lg" style={{ background: CATS[r.category].color }} />
                 <span className="grow">
                   <span className="b">{r.name}</span>
-                  <span className="muted small block">{r.address || CATS[r.category].label}</span>
+                  <span className="muted small block">{r.address || CATS[r.category].label}{r.distanceM != null ? ` · ${milesLabel(r.distanceM)} from your stay` : ''}</span>
                 </span>
                 <Icon name="plus" size={18} />
               </button>
@@ -142,6 +143,7 @@ export default function AddPlace({ open, onClose, defaultDay, prefill }: { open:
             </div>
             {!prefill && <button className="link-btn" onClick={() => setPicked(null)}>Change</button>}
           </div>
+          {picked.placeId && <PlaceInfoView placeId={picked.placeId} compact />}
 
           <div className="label">What kind of place</div>
           <div className="chips wrap">

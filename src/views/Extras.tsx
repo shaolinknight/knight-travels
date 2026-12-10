@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useTripCtx, type View } from '../lib/tripctx'
 import { THEMES, guessVibe } from '../lib/themes'
-import { searchPlaces } from '../lib/geo'
+import { regionName, resolvePlace, searchPlaces } from '../lib/geo'
 import type { SearchResult, Vibe } from '../lib/types'
 import { errText, useToast } from '../lib/ui'
 import { Empty, Icon, Illo } from '../components/bits'
@@ -168,11 +168,20 @@ export function Settings({ onDeleted }: { onDeleted: () => void }) {
   const [vibe, setVibe] = useState<Vibe>(t.vibe)
   const [results, setResults] = useState<SearchResult[]>([])
   const [typing, setTyping] = useState(false)
+  const [regions, setRegions] = useState<string[]>(t.region_codes ?? [])
+  const [cq, setCq] = useState('')
+  const [cres, setCres] = useState<SearchResult[]>([])
+  useEffect(() => {
+    if (cq.trim().length < 2) { setCres([]); return }
+    const ctl = new AbortController()
+    const tm = window.setTimeout(() => searchPlaces(cq, { cities: true, signal: ctl.signal }).then(setCres).catch(() => {}), 300)
+    return () => { ctl.abort(); window.clearTimeout(tm) }
+  }, [cq])
 
   useEffect(() => {
     if (!typing || dest.trim().length < 3) { setResults([]); return }
     const ctl = new AbortController()
-    const tm = window.setTimeout(() => searchPlaces(dest, undefined, ctl.signal, { cities: true }).then(setResults).catch(() => {}), 300)
+    const tm = window.setTimeout(() => searchPlaces(dest, { cities: true, signal: ctl.signal }).then(setResults).catch(() => {}), 300)
     return () => { ctl.abort(); window.clearTimeout(tm) }
   }, [dest, typing])
 
@@ -180,7 +189,7 @@ export function Settings({ onDeleted }: { onDeleted: () => void }) {
 
   async function save() {
     if (end && start && end < start) { toast('The end date is before the start'); return }
-    const { error } = await supabase.from('trips').update({ name: name.trim() || t.name, destination: dest.trim() || null, lat: loc.lat, lng: loc.lng, start_date: start || null, end_date: end || start || null, vibe }).eq('id', t.id)
+    const { error } = await supabase.from('trips').update({ name: name.trim() || t.name, destination: dest.trim() || null, lat: loc.lat, lng: loc.lng, start_date: start || null, end_date: end || start || null, vibe, region_codes: regions }).eq('id', t.id)
     if (error) toast(errText(error)); else { toast('Trip saved'); refresh() }
   }
   async function del() {
@@ -197,8 +206,24 @@ export function Settings({ onDeleted }: { onDeleted: () => void }) {
       {results.length > 0 && (
         <div className="results">
           {results.slice(0, 5).map((r) => (
-            <button key={r.key} className="result" onClick={() => { const label = [r.name, r.address.split(',').pop()?.trim()].filter(Boolean).join(', '); setDest(label); setLoc({ lat: r.lat, lng: r.lng }); setVibe(guessVibe(label)); setTyping(false); setResults([]) }}>
+            <button key={r.key} className="result" onClick={async () => { setTyping(false); setResults([]); const d = await resolvePlace(r).catch(() => r); const label = [r.name, r.address.split(',').pop()?.trim()].filter((x, i, a) => x && a.indexOf(x) === i).join(', '); setDest(label); if (!Number.isNaN(d.lat)) setLoc({ lat: d.lat, lng: d.lng }); if (d.countryCode) setRegions((x) => [d.countryCode as string, ...x.filter((c) => c !== d.countryCode)]); setVibe(guessVibe(label)) }}>
               <Icon name="pin" size={16} /><span className="grow"><span className="b">{r.name}</span><span className="muted small block">{r.address}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="label">Countries searches stick to</div>
+      <div className="muted small">When anyone adds a place, results come from these countries first.</div>
+      <div className="chips wrap">
+        {regions.map((c) => <button key={c} className="chip on" aria-label={`Remove ${regionName(c)}`} onClick={() => setRegions(regions.filter((x) => x !== c))}>{regionName(c)} <Icon name="close" size={14} /></button>)}
+        {!regions.length && <span className="muted small">Anywhere</span>}
+      </div>
+      <label className="search-field"><Icon name="search" size={18} /><input value={cq} onChange={(e) => setCq(e.target.value)} placeholder="Add a country, e.g. Portugal" aria-label="Add a country" /></label>
+      {cres.length > 0 && (
+        <div className="results">
+          {cres.slice(0, 5).map((r) => (
+            <button key={r.key} className="result" onClick={async () => { setCq(''); setCres([]); const d = await resolvePlace(r).catch(() => r); if (d.countryCode && !regions.includes(d.countryCode)) setRegions([...regions, d.countryCode]) }}>
+              <Icon name="plus" size={16} /><span className="grow"><span className="b">{r.name}</span><span className="muted small block">{r.address}</span></span>
             </button>
           ))}
         </div>

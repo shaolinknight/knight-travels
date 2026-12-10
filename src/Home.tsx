@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { THEMES, applyTheme, guessVibe } from './lib/themes'
 import { countdown, dateRange } from './lib/dates'
-import { searchPlaces } from './lib/geo'
+import { resolvePlace, searchPlaces } from './lib/geo'
 import { TRIP_COLUMNS } from './lib/useTrip'
 import type { SearchResult, Trip, Vibe } from './lib/types'
 import { errText, useSize, useToast } from './lib/ui'
@@ -134,7 +134,7 @@ function NewTrip({ open, size, onClose, onCreated }: { open: boolean; size: 'pho
   useEffect(() => {
     if (dest || q.trim().length < 2) { setResults([]); return }
     const ctl = new AbortController()
-    const t = window.setTimeout(() => searchPlaces(q, undefined, ctl.signal, { cities: true }).then(setResults).catch(() => {}), 280)
+    const t = window.setTimeout(() => searchPlaces(q, { cities: true, signal: ctl.signal }).then(setResults).catch(() => {}), 280)
     return () => { ctl.abort(); window.clearTimeout(t) }
   }, [q, dest])
 
@@ -146,11 +146,12 @@ function NewTrip({ open, size, onClose, onCreated }: { open: boolean; size: 'pho
     if (end && start && end < start) { toast('The end date is before the start'); return }
     setBusy(true)
     const { data, error } = await supabase.rpc('create_trip', {
-      p_name: name.trim() || `${label.split(',')[0]} trip`, p_destination: label, p_lat: dest?.lat ?? null, p_lng: dest?.lng ?? null,
+      p_name: name.trim() || `${label.split(',')[0]} trip`, p_destination: label, p_lat: dest && !Number.isNaN(dest.lat) ? dest.lat : null, p_lng: dest && !Number.isNaN(dest.lng) ? dest.lng : null,
       p_start: start || null, p_end: end || start || null, p_vibe: vibe,
     })
     setBusy(false)
     if (error) { toast(errText(error)); return }
+    if (dest?.countryCode) await supabase.from('trips').update({ region_codes: [dest.countryCode] }).eq('id', data as string)
     localStorage.setItem('kt-vibe:' + data, vibe)
     onCreated(data as string)
   }
@@ -164,7 +165,7 @@ function NewTrip({ open, size, onClose, onCreated }: { open: boolean; size: 'pho
         {results.length > 0 && (
           <div className="results">
             {results.slice(0, 6).map((r) => (
-              <button key={r.key} className="result" onClick={() => { setDest(r); setResults([]) }}>
+              <button key={r.key} className="result" onClick={async () => { setResults([]); const d = await resolvePlace(r).catch(() => r); setDest({ ...d, name: r.name, address: r.address || d.address }) }}>
                 <Icon name="pin" size={16} /><span className="grow"><span className="b">{r.name}</span><span className="muted small block">{r.address}</span></span>
               </button>
             ))}

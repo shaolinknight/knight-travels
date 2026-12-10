@@ -301,7 +301,7 @@ export function StaySheet({ stay, onClose }: { stay: Stay | 'new' | null; onClos
   useEffect(() => {
     if (q.trim().length < 3) { setResults([]); return }
     const ctl = new AbortController()
-    const t = window.setTimeout(() => searchPlaces(q, { lat: data.trip.lat, lng: data.trip.lng }, ctl.signal).then(setResults).catch(() => {}), 300)
+    const t = window.setTimeout(() => searchPlaces(q, { near: { lat: data.trip.lat, lng: data.trip.lng }, regions: data.trip.region_codes, radiusKm: 50, signal: ctl.signal }).then(setResults).catch(() => {}), 300)
     return () => { ctl.abort(); window.clearTimeout(t) }
   }, [q, data.trip.lat, data.trip.lng])
   if (!stay) return null

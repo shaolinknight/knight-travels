@@ -44,43 +44,105 @@ function categoryFromTypes(types: string[] = []): Category {
 
 let session: any = null
 
-export async function googleSuggest(q: string, near?: { lat: number | null; lng: number | null }): Promise<SearchResult[]> {
+export interface SuggestOpts { near?: { lat: number | null; lng: number | null } | null; origin?: { lat: number | null; lng: number | null } | null; regions?: string[]; cities?: boolean; radiusKm?: number }
+
+export async function googleSuggest(q: string, o: SuggestOpts = {}): Promise<SearchResult[]> {
   const g = await loadGoogle()
   const { AutocompleteSuggestion, AutocompleteSessionToken } = await g.maps.importLibrary('places')
   if (!session) session = new AutocompleteSessionToken()
   const req: any = { input: q, sessionToken: session, language: 'en' }
-  if (near && near.lat != null && near.lng != null) req.locationBias = { center: { lat: near.lat, lng: near.lng }, radius: 30000 }
+  if (o.near && o.near.lat != null && o.near.lng != null) req.locationBias = { center: { lat: o.near.lat, lng: o.near.lng }, radius: Math.min(50000, (o.radiusKm ?? 30) * 1000) }
+  if (o.origin && o.origin.lat != null && o.origin.lng != null) req.origin = { lat: o.origin.lat, lng: o.origin.lng }
+  if (o.regions?.length) req.includedRegionCodes = o.regions.slice(0, 15).map((r) => r.toLowerCase())
+  if (o.cities) req.includedPrimaryTypes = ['locality', 'administrative_area_level_1', 'administrative_area_level_2', 'country', 'colloquial_area']
   const { suggestions } = await AutocompleteSuggestion.fetchAutocompleteSuggestions(req)
   return (suggestions || []).filter((s: any) => s.placePrediction).slice(0, 8).map((s: any) => {
     const p = s.placePrediction
     return {
       key: p.placeId, placeId: p.placeId,
       name: p.mainText?.text || p.text?.text || '', address: p.secondaryText?.text || '',
-      lat: NaN, lng: NaN, category: categoryFromTypes(p.types),
+      lat: NaN, lng: NaN, category: categoryFromTypes(p.types), distanceM: p.distanceMeters ?? undefined,
     } as SearchResult
   })
+}
+
+function country(place: any): string | undefined {
+  const c = (place.addressComponents || []).find((x: any) => (x.types || []).includes('country'))
+  return c?.shortText || undefined
 }
 
 export async function googleDetails(placeId: string): Promise<SearchResult | null> {
   const g = await loadGoogle()
   const { Place } = await g.maps.importLibrary('places')
   const place = new Place({ id: placeId })
-  await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'types', 'googleMapsURI'] })
+  await place.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'types', 'googleMapsURI', 'addressComponents'] })
   session = null // a pick ends the search session (cheaper billing)
   if (!place.location) return null
   return {
     key: placeId, placeId, name: place.displayName || '', address: place.formattedAddress || '',
     lat: place.location.lat(), lng: place.location.lng(), category: categoryFromTypes(place.types), url: place.googleMapsURI || undefined,
+    countryCode: country(place),
   }
 }
 
-export async function googleFind(text: string, near?: { lat: number; lng: number } | null): Promise<SearchResult | null> {
+export async function googleFind(text: string, near?: { lat: number; lng: number } | null, regions?: string[]): Promise<SearchResult | null> {
   const g = await loadGoogle()
   const { Place } = await g.maps.importLibrary('places')
   const req: any = { textQuery: text, fields: ['id', 'displayName', 'formattedAddress', 'location', 'types', 'googleMapsURI'], maxResultCount: 1, language: 'en' }
   if (near) req.locationBias = { center: near, radius: 50000 }
+  if (regions?.length === 1) req.region = regions[0].toLowerCase()
   const { places } = await Place.searchByText(req)
   const p = places?.[0]
   if (!p?.location) return null
   return { key: p.id, placeId: p.id, name: p.displayName || text, address: p.formattedAddress || '', lat: p.location.lat(), lng: p.location.lng(), category: categoryFromTypes(p.types), url: p.googleMapsURI || undefined }
+}
+
+export interface PlaceInfo {
+  id: string
+  name: string
+  address: string
+  lat: number | null
+  lng: number | null
+  category: Category
+  typeLabel: string
+  url: string
+  rating: number | null
+  ratingCount: number | null
+  price: string
+  summary: string
+  hoursToday: string
+  hours: string[]
+  website: string
+  phone: string
+  photos: { url: string; by: string; byUrl: string }[]
+  reviews: { author: string; authorUrl: string; rating: number | null; when: string; text: string }[]
+}
+
+const PRICE: Record<string, string> = { FREE: 'Free', INEXPENSIVE: '$', MODERATE: '$$', EXPENSIVE: '$$$', VERY_EXPENSIVE: '$$$$' }
+const infoCache = new Map<string, Promise<PlaceInfo | null>>()
+
+// Rich details for the place card: photos, rating, reviews, hours.
+export function googlePlaceInfo(placeId: string): Promise<PlaceInfo | null> {
+  if (!infoCache.has(placeId)) {
+    infoCache.set(placeId, (async () => {
+      const g = await loadGoogle()
+      const { Place } = await g.maps.importLibrary('places')
+      const p = new Place({ id: placeId })
+      await p.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'types', 'googleMapsURI', 'rating', 'userRatingCount', 'priceLevel', 'editorialSummary', 'regularOpeningHours', 'websiteURI', 'nationalPhoneNumber', 'photos', 'reviews', 'primaryTypeDisplayName'] })
+      const hours: string[] = p.regularOpeningHours?.weekdayDescriptions || []
+      const today = hours[(new Date().getDay() + 6) % 7] || ''
+      return {
+        id: placeId, name: p.displayName || '', address: p.formattedAddress || '',
+        lat: p.location ? p.location.lat() : null, lng: p.location ? p.location.lng() : null,
+        category: categoryFromTypes(p.types), typeLabel: p.primaryTypeDisplayName || '',
+        url: p.googleMapsURI || '', rating: p.rating ?? null, ratingCount: p.userRatingCount ?? null,
+        price: PRICE[String(p.priceLevel || '').toUpperCase()] || '', summary: p.editorialSummary || '',
+        hoursToday: today.replace(/^[^:]+:\s*/, ''), hours,
+        website: p.websiteURI || '', phone: p.nationalPhoneNumber || '',
+        photos: (p.photos || []).slice(0, 8).map((ph: any) => ({ url: ph.getURI({ maxHeight: 480 }), by: ph.authorAttributions?.[0]?.displayName || '', byUrl: ph.authorAttributions?.[0]?.uri || '' })),
+        reviews: (p.reviews || []).slice(0, 5).map((r: any) => ({ author: r.authorAttribution?.displayName || 'Google user', authorUrl: r.authorAttribution?.uri || '', rating: r.rating ?? null, when: r.relativePublishTimeDescription || '', text: typeof r.text === 'string' ? r.text : r.text?.text || '' })),
+      } as PlaceInfo
+    })().catch(() => { infoCache.delete(placeId); return null }))
+  }
+  return infoCache.get(placeId) as Promise<PlaceInfo | null>
 }

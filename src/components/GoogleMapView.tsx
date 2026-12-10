@@ -13,6 +13,7 @@ interface Props {
   center?: { lat: number | null; lng: number | null }
   fitKey?: string
   onFail?: () => void
+  onPoiClick?: (placeId: string) => void
 }
 
 function pinEl(m: Marker, selected: boolean): HTMLElement {
@@ -33,15 +34,15 @@ function pinEl(m: Marker, selected: boolean): HTMLElement {
   return d
 }
 
-export default function GoogleMapView({ markers, route, routeColor, selectedId, onSelect, onLongPress, center, fitKey, onFail }: Props) {
+export default function GoogleMapView({ markers, route, routeColor, selectedId, onSelect, onLongPress, center, fitKey, onFail, onPoiClick }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<any>(null)
   const g = useRef<any>(null)
   const drawn = useRef<any[]>([])
   const line = useRef<any>(null)
   const [ready, setReady] = useState(false)
-  const cb = useRef({ onSelect, onLongPress })
-  cb.current = { onSelect, onLongPress }
+  const cb = useRef({ onSelect, onLongPress, onPoiClick })
+  cb.current = { onSelect, onLongPress, onPoiClick }
 
   useEffect(() => {
     let cancelled = false
@@ -59,6 +60,8 @@ export default function GoogleMapView({ markers, route, routeColor, selectedId, 
       })
       const fire = (e: any) => { if (e?.latLng) cb.current.onLongPress?.(e.latLng.lat(), e.latLng.lng()) }
       m.addListener('contextmenu', fire)
+      // tapping a restaurant or sight on the map opens our own card instead of Google's bubble
+      m.addListener('click', (e: any) => { window.clearTimeout(press); if (e?.placeId) { e.stop(); cb.current.onPoiClick?.(e.placeId) } })
       // press-and-hold on touch screens
       m.addListener('mousedown', (e: any) => { window.clearTimeout(press); press = window.setTimeout(() => fire(e), 650) })
       for (const ev of ['mouseup', 'dragstart', 'zoom_changed']) m.addListener(ev, () => window.clearTimeout(press))

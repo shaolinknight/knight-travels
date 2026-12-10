@@ -10,7 +10,7 @@ import { useTripCtx } from '../lib/tripctx'
 import { Icon } from './bits'
 
 export default function TripMap() {
-  const { data, theme, days, mapFilter, setMapFilter, selectedId, select, ideas, view, canEdit, openAdd, openPlace } = useTripCtx()
+  const { data, theme, days, mapFilter, setMapFilter, selectedId, select, ideas, view, canEdit, openAdd, openPlace, openPoi } = useTripCtx()
   const [google, setGoogle] = useState(hasGoogle())
   const [showWish, setShowWish] = useState(true)
   useEffect(() => {
@@ -68,7 +68,7 @@ export default function TripMap() {
         name: p.name, color: CATS[p.category].color, link: p.url || gmapsLink(p.name, p.lat, p.lng),
         sub: CATS[p.category].label + (d ? ` · Day ${d.index + 1}${p.time ? ', ' + p.time : ''}` : ' · on the wishlist'),
         dist: from ? distanceLabel(from, p) : null,
-        action: { label: canEdit ? (d ? 'Edit' : 'Add to a day') : 'Details', run: () => openPlace(p) },
+        action: { label: p.google_place_id ? 'Photos & details' : canEdit ? (d ? 'Edit' : 'Add to a day') : 'Details', run: () => openPlace(p) },
       }
     }
   }
@@ -89,7 +89,7 @@ export default function TripMap() {
       </div>
       <div className="map-box">
         {google
-          ? <GoogleMapView markers={markers} route={route} routeColor={theme.accent} selectedId={selectedId} onSelect={(id) => select(id)} onLongPress={dropPin} center={{ lat: data.trip.lat, lng: data.trip.lng }} fitKey={fitKey} onFail={() => setGoogle(false)} />
+          ? <GoogleMapView markers={markers} route={route} routeColor={theme.accent} selectedId={selectedId} onSelect={(id) => select(id)} onLongPress={dropPin} center={{ lat: data.trip.lat, lng: data.trip.lng }} fitKey={fitKey} onFail={() => setGoogle(false)} onPoiClick={(id) => { select(null); openPoi(id) }} />
           : <MapView markers={markers} route={route} routeColor={theme.accent} selectedId={selectedId} onSelect={(id) => select(id)} onLongPress={dropPin} center={{ lat: data.trip.lat, lng: data.trip.lng }} fitKey={fitKey} />}
         {mapFilter === 'all' && (
           <button className={'map-toggle' + (showWish ? ' on' : '')} aria-pressed={showWish} onClick={() => setShowWish(!showWish)}>
@@ -116,7 +116,7 @@ export default function TripMap() {
             </div>
           </div>
         )}
-        {!card && <div className="map-hint">Press and hold the map to drop a pin</div>}
+        {!card && <div className="map-hint">{google ? 'Tap any place on the map for photos and reviews' : 'Press and hold the map to drop a pin'}</div>}
       </div>
     </div>
   )

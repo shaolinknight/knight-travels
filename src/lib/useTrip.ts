@@ -3,7 +3,7 @@ import { supabase } from './supabase'
 import type { TripData } from './types'
 
 const TABLES = ['guests', 'places', 'place_votes', 'stays', 'rooms', 'beds', 'bed_assignments', 'expenses', 'polls', 'poll_options', 'poll_votes', 'list_items', 'budget_lines'] as const
-export const TRIP_COLUMNS = 'id,name,destination,lat,lng,start_date,end_date,vibe,created_by,created_at,headcount'
+export const TRIP_COLUMNS = 'id,name,destination,lat,lng,start_date,end_date,vibe,created_by,created_at,headcount,region_codes'
 
 async function loadTrip(id: string): Promise<TripData> {
   const q = (t: string) => supabase.from(t).select('*').eq('trip_id', id)

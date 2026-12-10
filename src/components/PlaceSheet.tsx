@@ -7,6 +7,9 @@ import { useTripCtx } from '../lib/tripctx'
 import type { Category, Place } from '../lib/types'
 import { errText, useToast } from '../lib/ui'
 import { Icon, Sheet } from './bits'
+import PlaceInfoView from './PlaceInfo'
+import { distanceLabel } from '../lib/geo'
+import { baseStay } from '../lib/stays'
 
 export default function PlaceSheet({ place, onClose }: { place: Place | null; onClose: () => void }) {
   const { days, size, canEdit, refresh, select, data } = useTripCtx()
@@ -52,8 +55,9 @@ export default function PlaceSheet({ place, onClose }: { place: Place | null; on
     <Sheet open={!!place} onClose={onClose} size={size} title={place.name}>
       <div className="stack">
         <div className="muted small">{CATS[place.category].label}{place.address ? ' · ' + place.address : ''}{adder ? ' · added by ' + adder.name : ''}</div>
+        {(() => { const st = baseStay(data.stays, place.day ?? days[0]?.date); const dl = st ? distanceLabel(st, place) : null; return dl ? <div className="small b dist"><Icon name="home" size={13} /> {dl} from {st?.name}</div> : null })()}
         <div className="row gap">
-          <a className="btn" href={gmapsLink(place.name, place.lat, place.lng)} target="_blank" rel="noopener">Open in Google Maps</a>
+          <a className="btn" href={place.url || gmapsLink(place.name, place.lat, place.lng)} target="_blank" rel="noopener">Open in Google Maps</a>
           {place.lat != null && <button className="btn" onClick={() => { select(place.id, { showMap: true }); onClose() }}>Show on map</button>}
         </div>
 
@@ -61,7 +65,7 @@ export default function PlaceSheet({ place, onClose }: { place: Place | null; on
           <>
             <div className="label">Which day</div>
             <div className="chips scroll-x">
-              <button className={'chip' + (day === null ? ' on' : '')} onClick={() => setDay(null)}>Not on a day</button>
+              <button className={'chip' + (day === null ? ' on' : '')} onClick={() => setDay(null)}>Wishlist</button>
               {days.map((d) => (
                 <button key={d.date} className={'chip' + (day === d.date ? ' on' : '')} aria-pressed={day === d.date} onClick={() => setDay(d.date)}>Day {d.index + 1} · {d.dow}</button>
               ))}
@@ -96,6 +100,7 @@ export default function PlaceSheet({ place, onClose }: { place: Place | null; on
             {place.notes && <div>{place.notes}</div>}
           </>
         )}
+        {place.google_place_id && <PlaceInfoView placeId={place.google_place_id} />}
       </div>
     </Sheet>
   )

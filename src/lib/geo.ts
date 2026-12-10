@@ -1,5 +1,5 @@
 import type { Category, SearchResult } from './types'
-import { googleDetails, googleFind, googleSuggest, hasGoogle } from './google'
+import { googleDetails, googleFind, googleSuggest, hasGoogle, type SuggestOpts } from './google'
 
 // Free place search from OpenStreetMap data (Photon by Komoot). Swap for Google Places later.
 const PHOTON = 'https://photon.komoot.io'
@@ -79,11 +79,11 @@ export function gmapsLink(name: string, lat?: number | null, lng?: number | null
 }
 
 // Search as you type: Google when a key is set, otherwise OpenStreetMap (Photon).
-export async function searchPlaces(q: string, near?: { lat: number | null; lng: number | null }, signal?: AbortSignal, opts?: { cities?: boolean }): Promise<SearchResult[]> {
-  if (hasGoogle() && !opts?.cities) {
-    try { return await googleSuggest(q, near) } catch { /* fall back below */ }
+export async function searchPlaces(q: string, o: SuggestOpts & { signal?: AbortSignal } = {}): Promise<SearchResult[]> {
+  if (hasGoogle()) {
+    try { return await googleSuggest(q, o) } catch { /* fall back below */ }
   }
-  return photonSearch(q, near, signal, opts)
+  return photonSearch(q, o.near ?? undefined, o.signal, { cities: o.cities })
 }
 
 // Google suggestions arrive without coordinates; this fills them in.
@@ -94,9 +94,9 @@ export async function resolvePlace(r: SearchResult): Promise<SearchResult> {
 }
 
 // Find one place by name (used for ideas and imports).
-export async function findPlace(text: string, near?: { lat: number; lng: number } | null, maxKm = 120): Promise<SearchResult | null> {
+export async function findPlace(text: string, near?: { lat: number; lng: number } | null, maxKm = 120, regions?: string[]): Promise<SearchResult | null> {
   if (hasGoogle()) {
-    try { const r = await googleFind(text, near); if (r && (!near || km(near, r) < maxKm)) return r } catch { /* fall back */ }
+    try { const r = await googleFind(text, near, regions); if (r && (!near || km(near, r) < maxKm)) return r } catch { /* fall back */ }
   }
   try {
     const res = await photonSearch(text, near ?? undefined)
@@ -118,4 +118,14 @@ export function distanceLabel(a: { lat: number | null; lng: number | null }, b: 
   if (mi <= 2) return `${mi.toFixed(1)} mi · ${Math.max(1, Math.round((mi / 3) * 60))} min walk`
   if (mi <= 60) return `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} mi · ~${Math.max(5, Math.round((mi / 25) * 60))} min drive`
   return `${Math.round(mi)} mi away`
+}
+
+export function milesLabel(m?: number): string {
+  if (m == null) return ''
+  const mi = m / 1609.34
+  return mi < 0.1 ? 'nearby' : mi < 10 ? `${mi.toFixed(1)} mi` : `${Math.round(mi)} mi`
+}
+
+export function regionName(code: string): string {
+  try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase()) || code } catch { return code }
 }

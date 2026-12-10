@@ -38,6 +38,7 @@ export interface TripCtx {
   setIdeas: (ideas: Idea[]) => void
   openAdd: (opts?: { day?: string | null; prefill?: SearchResult | Idea | null }) => void
   openPlace: (p: Place) => void
+  openPoi: (placeId: string) => void
   refresh: () => Promise<void>
 }
 
