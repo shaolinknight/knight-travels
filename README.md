@@ -7,18 +7,18 @@ Plan trips with friends and family: day-by-day itinerary, a shared map, guests w
 - React + TypeScript, built with Vite
 - Supabase: database, email sign-in codes, live updates
 - Leaflet map with free OpenStreetMap / CARTO tiles, Photon place search
-- Cloudflare Pages for hosting, plus one Pages Function (`functions/api/ideas.ts`) that asks Claude for ideas
+- Cloudflare Workers for hosting: the built site in `dist/` is served as static assets, and `worker/` handles `/api/ideas`, which asks Claude for ideas
 
-## Cloudflare Pages settings
+## Cloudflare
 
-- Framework preset: None (or Vite)
-- Build command: `npm run build`
-- Build output directory: `dist`
-- Environment variable (optional, turns on the Discover tab): `ANTHROPIC_API_KEY`
+The Worker `knight-travels` builds from this repo on every push to `main`. `wrangler.jsonc` runs `npm run build` before deploying, so the dashboard's default deploy command (`npx wrangler deploy`) is enough.
+
+- Live: https://knight-travels.liet-brandon.workers.dev
+- Optional secret that turns on the Discover tab: `ANTHROPIC_API_KEY` (Worker → Settings → Variables and Secrets)
 
 ## Supabase settings
 
-- Authentication → URL Configuration: set Site URL to the Cloudflare address and add `https://<your-site>/**` to Redirect URLs.
+- Authentication → URL Configuration: set Site URL to `https://knight-travels.liet-brandon.workers.dev` and add `https://knight-travels.liet-brandon.workers.dev/**` and `https://*-knight-travels.liet-brandon.workers.dev/**` to Redirect URLs.
 - Authentication → Emails → Magic Link template: include `{{ .Token }}` so the email shows a code. Typing the code keeps the sign-in inside the home-screen app on iPhone.
 
 ## Develop

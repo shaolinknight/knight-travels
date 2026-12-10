@@ -1,12 +1,12 @@
-// Cloudflare Pages Function: POST /api/ideas
-// Suggests places with Claude. Needs ANTHROPIC_API_KEY set in the Cloudflare Pages project settings.
+// POST /api/ideas: suggests places with Claude.
+// Needs the ANTHROPIC_API_KEY secret on the Worker (Settings > Variables and Secrets).
 
-interface Env { ANTHROPIC_API_KEY?: string; IDEAS_MODEL?: string }
+export interface Env { ANTHROPIC_API_KEY?: string; IDEAS_MODEL?: string; ASSETS: { fetch: (r: Request) => Promise<Response> } }
 interface Body { destination?: string; kind?: 'near' | 'daytrips' | 'eats'; area?: string; planned?: string[]; saved?: string[]; seed?: number }
 
 const clip = (s: unknown, n: number) => String(s ?? '').slice(0, n)
 
-export const onRequestPost = async ({ request, env }: { request: Request; env: Env }): Promise<Response> => {
+export async function ideas(request: Request, env: Env): Promise<Response> {
   if (!env.ANTHROPIC_API_KEY) return json({ error: 'not configured' }, 501)
   let b: Body
   try { b = await request.json() } catch { return json({ error: 'bad request' }, 400) }
