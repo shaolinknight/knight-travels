@@ -71,6 +71,24 @@ export interface Stay {
   notes: string | null
 }
 
+export interface Flight {
+  id: string
+  trip_id: string
+  airline: string | null
+  flight_number: string | null
+  from_airport: string | null
+  to_airport: string | null
+  depart_date: string | null
+  depart_time: string | null
+  arrive_date: string | null
+  arrive_time: string | null
+  confirmation: string | null
+  cost: number | null
+  cost_per_person: boolean
+  notes: string | null
+  guest_ids: string[]
+}
+
 export interface Room { id: string; trip_id: string; stay_id: string; name: string; sort: number }
 export interface Bed { id: string; trip_id: string; room_id: string; kind: string; capacity: number; sort: number }
 export interface BedAssignment { guest_id: string; bed_id: string; trip_id: string }
@@ -97,6 +115,7 @@ export interface TripData {
   pollVotes: PollVote[]
   items: ListItem[]
   budget: BudgetLine[]
+  flights: Flight[]
 }
 
 export interface SearchResult {

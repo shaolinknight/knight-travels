@@ -97,3 +97,7 @@ export function applyTheme(_el: HTMLElement | null, t: Theme) {
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', t.bg)
 }
+
+// One color per day so the itinerary and map can be read at a glance (all pass contrast with white text).
+export const DAY_COLORS = ['#1D4ED8', '#B45309', '#047857', '#BE185D', '#6D28D9', '#0E7490', '#B91C1C', '#4D7C0F', '#7E22CE', '#C2410C', '#0F766E', '#A21CAF']
+export const dayColor = (i: number) => DAY_COLORS[((i % DAY_COLORS.length) + DAY_COLORS.length) % DAY_COLORS.length]

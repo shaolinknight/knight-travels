@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import MapView, { type Marker } from './MapView'
 import GoogleMapView from './GoogleMapView'
-import { CATS } from '../lib/themes'
+import { CATS, dayColor } from '../lib/themes'
 import { minutes } from '../lib/dates'
 import { distanceLabel, gmapsLink, reverseGeocode } from '../lib/geo'
 import { hasGoogle } from '../lib/google'
@@ -28,10 +28,16 @@ export default function TripMap() {
   }, [data.places, mapFilter, showWish])
 
   const markers: Marker[] = useMemo(() => {
-    const out: Marker[] = shown.map((p, i) => ({
-      id: p.id, lat: p.lat as number, lng: p.lng as number, color: CATS[p.category].color,
-      label: mapFilter === 'all' ? '' : String(i + 1), kind: p.day ? 'place' : 'wish', title: p.name,
-    }))
+    // planned stops take their day's color and number; wishlist pins keep the category color
+    const order = new Map<string, number>()
+    for (const d of days) data.places.filter((p) => p.day === d.date).sort((a, b) => minutes(a.time) - minutes(b.time) || a.sort - b.sort).forEach((p, i) => order.set(p.id, i + 1))
+    const out: Marker[] = shown.map((p) => {
+      const d = days.find((x) => x.date === p.day)
+      return {
+        id: p.id, lat: p.lat as number, lng: p.lng as number, color: d ? dayColor(d.index) : CATS[p.category].color,
+        label: d ? String(order.get(p.id) ?? '') : '', kind: p.day ? 'place' : 'wish', title: d ? `Day ${d.index + 1}: ${p.name}` : p.name,
+      }
+    })
     const stays = dayStay ? [dayStay] : data.stays
     for (const s of stays) if (s.lat != null && s.lng != null) out.push({ id: 'stay:' + s.id, lat: s.lat, lng: s.lng, color: theme.ink, kind: 'stay', title: s.name })
     if (view === 'discover') {
@@ -39,7 +45,7 @@ export default function TripMap() {
       for (const idea of ideas) if (idea.lat != null && idea.lng != null && !names.has(idea.name.toLowerCase())) out.push({ id: 'idea:' + idea.key, lat: idea.lat, lng: idea.lng, color: CATS[idea.category].color, kind: 'idea', title: idea.name })
     }
     return out
-  }, [shown, data.stays, data.places, ideas, view, mapFilter, theme.ink, dayStay])
+  }, [shown, data.stays, data.places, ideas, view, theme.ink, dayStay, days])
 
   // a day's route starts at the stay
   const route = useMemo(() => {
@@ -91,6 +97,9 @@ export default function TripMap() {
         {google
           ? <GoogleMapView markers={markers} route={route} routeColor={theme.accent} selectedId={selectedId} onSelect={(id) => select(id)} onLongPress={dropPin} center={{ lat: data.trip.lat, lng: data.trip.lng }} fitKey={fitKey} onFail={() => setGoogle(false)} onPoiClick={(id) => { select(null); openPoi(id) }} />
           : <MapView markers={markers} route={route} routeColor={theme.accent} selectedId={selectedId} onSelect={(id) => select(id)} onLongPress={dropPin} center={{ lat: data.trip.lat, lng: data.trip.lng }} fitKey={fitKey} />}
+        {mapFilter === 'all' && days.length > 0 && (
+          <div className="day-legend">{days.map((d) => <span key={d.date} style={{ background: dayColor(d.index) }} title={`Day ${d.index + 1}`}>{d.index + 1}</span>)}</div>
+        )}
         {mapFilter === 'all' && (
           <button className={'map-toggle' + (showWish ? ' on' : '')} aria-pressed={showWish} onClick={() => setShowWish(!showWish)}>
             <span className="mk-wish-dot" /> Wishlist {showWish ? 'shown' : 'hidden'}

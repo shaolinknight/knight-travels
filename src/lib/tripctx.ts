@@ -4,7 +4,7 @@ import type { Day } from './dates'
 import type { Guest, Place, SearchResult, TripData } from './types'
 import type { Size } from './ui'
 
-export type View = 'plan' | 'map' | 'discover' | 'places' | 'guests' | 'budget' | 'polls' | 'lists' | 'more' | 'settings'
+export type View = 'plan' | 'map' | 'discover' | 'places' | 'travel' | 'guests' | 'budget' | 'polls' | 'lists' | 'more' | 'settings'
 
 export interface Idea {
   key: string

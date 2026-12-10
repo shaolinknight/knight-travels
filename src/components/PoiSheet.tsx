@@ -28,7 +28,6 @@ export default function PoiSheet({ placeId, onClose }: { placeId: string | null;
   return (
     <Sheet open size={size} onClose={onClose} title={info?.name || 'Loading…'} tall>
       <div className="stack">
-        {info && <div className="muted small">{info.address}</div>}
         {dist && <div className="small b dist"><Icon name="home" size={13} /> {dist} from {from?.name}</div>}
         <div className="row gap">
           {existing ? (

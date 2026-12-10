@@ -129,6 +129,7 @@ export function More() {
   const { data, go, theme } = useTripCtx()
   const tiles: { v: View; label: string; sub: string; icon: string }[] = [
     { v: 'places', label: 'Wishlist', sub: `${data.places.filter((p) => !p.day).length} places not on a day yet`, icon: 'places' },
+    { v: 'travel', label: 'Stays & flights', sub: `${data.stays.length} ${data.stays.length === 1 ? 'stay' : 'stays'} · ${data.flights.length} ${data.flights.length === 1 ? 'flight' : 'flights'}`, icon: 'plane' },
     { v: 'budget', label: 'Budget', sub: 'Cost per person, spending, who owes whom', icon: 'budget' },
     { v: 'polls', label: 'Polls', sub: `${data.polls.length} questions`, icon: 'polls' },
     { v: 'lists', label: 'Packing & to-dos', sub: `${data.items.filter((i) => !i.done).length} things left`, icon: 'lists' },

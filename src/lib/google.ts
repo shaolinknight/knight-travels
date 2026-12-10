@@ -112,6 +112,8 @@ export interface PlaceInfo {
   summary: string
   hoursToday: string
   hours: string[]
+  openNow: boolean | null
+  closedForGood: boolean
   website: string
   phone: string
   photos: { url: string; by: string; byUrl: string }[]
@@ -128,7 +130,9 @@ export function googlePlaceInfo(placeId: string): Promise<PlaceInfo | null> {
       const g = await loadGoogle()
       const { Place } = await g.maps.importLibrary('places')
       const p = new Place({ id: placeId })
-      await p.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'types', 'googleMapsURI', 'rating', 'userRatingCount', 'priceLevel', 'editorialSummary', 'regularOpeningHours', 'websiteURI', 'nationalPhoneNumber', 'photos', 'reviews', 'primaryTypeDisplayName'] })
+      await p.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'types', 'googleMapsURI', 'rating', 'userRatingCount', 'priceLevel', 'editorialSummary', 'regularOpeningHours', 'websiteURI', 'nationalPhoneNumber', 'photos', 'reviews', 'primaryTypeDisplayName', 'utcOffsetMinutes', 'businessStatus'] })
+      let openNow: boolean | null = null
+      try { const o = await p.isOpen(); openNow = typeof o === 'boolean' ? o : null } catch { /* hours unknown */ }
       const hours: string[] = p.regularOpeningHours?.weekdayDescriptions || []
       const today = hours[(new Date().getDay() + 6) % 7] || ''
       return {
@@ -137,7 +141,7 @@ export function googlePlaceInfo(placeId: string): Promise<PlaceInfo | null> {
         category: categoryFromTypes(p.types), typeLabel: p.primaryTypeDisplayName || '',
         url: p.googleMapsURI || '', rating: p.rating ?? null, ratingCount: p.userRatingCount ?? null,
         price: PRICE[String(p.priceLevel || '').toUpperCase()] || '', summary: p.editorialSummary || '',
-        hoursToday: today.replace(/^[^:]+:\s*/, ''), hours,
+        hoursToday: today.replace(/^[^:]+:\s*/, ''), hours, openNow, closedForGood: String(p.businessStatus || '').includes('CLOSED_PERMANENTLY'),
         website: p.websiteURI || '', phone: p.nationalPhoneNumber || '',
         photos: (p.photos || []).slice(0, 8).map((ph: any) => ({ url: ph.getURI({ maxHeight: 480 }), by: ph.authorAttributions?.[0]?.displayName || '', byUrl: ph.authorAttributions?.[0]?.uri || '' })),
         reviews: (p.reviews || []).slice(0, 5).map((r: any) => ({ author: r.authorAttribution?.displayName || 'Google user', authorUrl: r.authorAttribution?.uri || '', rating: r.rating ?? null, when: r.relativePublishTimeDescription || '', text: typeof r.text === 'string' ? r.text : r.text?.text || '' })),

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import type { TripData } from './types'
 
-const TABLES = ['guests', 'places', 'place_votes', 'stays', 'rooms', 'beds', 'bed_assignments', 'expenses', 'polls', 'poll_options', 'poll_votes', 'list_items', 'budget_lines'] as const
+const TABLES = ['guests', 'places', 'place_votes', 'stays', 'rooms', 'beds', 'bed_assignments', 'expenses', 'polls', 'poll_options', 'poll_votes', 'list_items', 'budget_lines', 'flights'] as const
 export const TRIP_COLUMNS = 'id,name,destination,lat,lng,start_date,end_date,vibe,created_by,created_at,headcount,region_codes'
 
 async function loadTrip(id: string): Promise<TripData> {
   const q = (t: string) => supabase.from(t).select('*').eq('trip_id', id)
-  const [trip, guests, places, votes, stays, rooms, beds, assignments, expenses, polls, options, pollVotes, items, budget] = await Promise.all([
+  const [trip, guests, places, votes, stays, rooms, beds, assignments, expenses, polls, options, pollVotes, items, budget, flights] = await Promise.all([
     supabase.from('trips').select(TRIP_COLUMNS).eq('id', id).maybeSingle(),
     q('guests').order('created_at'),
     q('places').order('created_at'),
@@ -22,8 +22,9 @@ async function loadTrip(id: string): Promise<TripData> {
     supabase.from('poll_votes').select('poll_id,option_id,user_id').eq('trip_id', id),
     q('list_items').order('created_at'),
     q('budget_lines').order('sort'),
+    q('flights').order('depart_date'),
   ])
-  const err = [trip, guests, places, votes, stays, rooms, beds, assignments, expenses, polls, options, pollVotes, items, budget].find((r) => r.error)
+  const err = [trip, guests, places, votes, stays, rooms, beds, assignments, expenses, polls, options, pollVotes, items, budget, flights].find((r) => r.error)
   if (err?.error) throw new Error(err.error.message)
   if (!trip.data) throw new Error('This trip was not found, or you are not on it.')
   return {
@@ -33,6 +34,7 @@ async function loadTrip(id: string): Promise<TripData> {
     expenses: (expenses.data ?? []).map((e) => ({ ...e, amount: Number(e.amount) })),
     polls: polls.data ?? [], options: options.data ?? [], pollVotes: pollVotes.data ?? [], items: items.data ?? [],
     budget: (budget.data ?? []).map((b) => ({ ...b, amount: Number(b.amount) })),
+    flights: (flights.data ?? []).map((f) => ({ ...f, cost: f.cost == null ? null : Number(f.cost) })),
   } as TripData
 }
 

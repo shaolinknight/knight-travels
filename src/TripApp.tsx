@@ -16,13 +16,15 @@ import Places from './views/Places'
 import Guests from './views/Guests'
 import { Lists, More, Polls, Settings } from './views/Extras'
 import Budget from './views/Budget'
+import Travel from './views/Travel'
 
-const VIEWS: View[] = ['plan', 'map', 'discover', 'places', 'guests', 'budget', 'polls', 'lists', 'more', 'settings']
+const VIEWS: View[] = ['plan', 'map', 'discover', 'places', 'travel', 'guests', 'budget', 'polls', 'lists', 'more', 'settings']
 const SIDE: { v: View; label: string; short: string; icon: string }[] = [
   { v: 'plan', label: 'Itinerary', short: 'Plan', icon: 'plan' },
   { v: 'map', label: 'Map', short: 'Map', icon: 'map' },
   { v: 'discover', label: 'Discover', short: 'Ideas', icon: 'discover' },
   { v: 'places', label: 'Wishlist', short: 'Wishlist', icon: 'places' },
+  { v: 'travel', label: 'Stays & flights', short: 'Travel', icon: 'plane' },
   { v: 'guests', label: 'Guests & rooms', short: 'Guests', icon: 'guests' },
   { v: 'budget', label: 'Budget', short: 'Budget', icon: 'budget' },
   { v: 'polls', label: 'Polls', short: 'Polls', icon: 'polls' },
@@ -33,7 +35,7 @@ const PHONE_NAV: { v: View; short: string; icon: string }[] = [
   { v: 'plan', short: 'Plan', icon: 'plan' }, { v: 'map', short: 'Map', icon: 'map' }, { v: 'discover', short: 'Ideas', icon: 'discover' },
   { v: 'guests', short: 'Guests', icon: 'guests' }, { v: 'more', short: 'More', icon: 'more' },
 ]
-const MORE_VIEWS: View[] = ['more', 'places', 'budget', 'polls', 'lists', 'settings']
+const MORE_VIEWS: View[] = ['more', 'places', 'travel', 'budget', 'polls', 'lists', 'settings']
 
 export default function TripApp({ tripId, viewParam, userId, navigate }: { tripId: string; viewParam: string | undefined; userId: string; navigate: (p: string, replace?: boolean) => void }) {
   const { data, error, live, pulse, refresh } = useTrip(tripId)
@@ -172,6 +174,7 @@ export default function TripApp({ tripId, viewParam, userId, navigate }: { tripI
               {view === 'plan' && <Plan />}
               {view === 'discover' && <Discover />}
               {view === 'places' && <Places />}
+              {view === 'travel' && <Travel />}
               {view === 'guests' && <Guests />}
               {view === 'budget' && <Budget />}
               {view === 'polls' && <Polls />}

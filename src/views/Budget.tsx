@@ -42,7 +42,8 @@ export default function Budget() {
     }
   }
   const staysCost = data.stays.reduce((s, x) => s + (x.cost ? Number(x.cost) : 0), 0)
-  const planGroup = data.budget.reduce((s, l) => s + calc(l).group, 0) + staysCost
+  const flightsCost = data.flights.reduce((s, f) => s + (f.cost == null ? 0 : f.cost_per_person ? f.cost * Math.max(1, f.guest_ids.length) : f.cost), 0)
+  const planGroup = data.budget.reduce((s, l) => s + calc(l).group, 0) + staysCost + flightsCost
   const planPP = planGroup / H
   const spent = data.expenses.reduce((s, e) => s + e.amount, 0)
 
@@ -88,7 +89,7 @@ export default function Budget() {
       </div>
 
       <div className="eyebrow">The plan</div>
-      {data.budget.length === 0 && staysCost === 0 && (
+      {data.budget.length === 0 && staysCost === 0 && flightsCost === 0 && (
         <Empty>
           Rough out the trip cost: flights, lodging, food per day, activities. It works out the cost per person for you.
           {canEdit && <button className="btn primary" style={{ marginTop: 12 }} onClick={starter}>Start with the usual categories</button>}
@@ -98,6 +99,12 @@ export default function Budget() {
         <div className="bline">
           <div className="grow"><div className="b">Booked stays</div><div className="muted small">From your {data.stays.length === 1 ? 'stay' : `${data.stays.length} stays`}</div></div>
           <div className="right"><div className="b">{money(round(staysCost / H))}<span className="muted small"> /person</span></div><div className="muted small">{money(round(staysCost))} total</div></div>
+        </div>
+      )}
+      {flightsCost > 0 && (
+        <div className="bline">
+          <div className="grow"><div className="b">Booked flights</div><div className="muted small">From your {data.flights.length === 1 ? 'flight' : `${data.flights.length} flights`}</div></div>
+          <div className="right"><div className="b">{money(round(flightsCost / H))}<span className="muted small"> /person</span></div><div className="muted small">{money(round(flightsCost))} total</div></div>
         </div>
       )}
       {data.budget.map((l) => <Line key={l.id} l={l} calc={calc} canEdit={canEdit} />)}
