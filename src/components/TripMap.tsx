@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import MapView, { type Marker } from './MapView'
 import GoogleMapView from './GoogleMapView'
 import { CATS } from '../lib/themes'
@@ -13,6 +13,11 @@ export default function TripMap() {
   const { data, theme, days, mapFilter, setMapFilter, selectedId, select, ideas, view, canEdit, openAdd, openPlace } = useTripCtx()
   const [google, setGoogle] = useState(hasGoogle())
   const [showWish, setShowWish] = useState(true)
+  useEffect(() => {
+    const off = () => setGoogle(false)
+    window.addEventListener('kt-google-refused', off)
+    return () => window.removeEventListener('kt-google-refused', off)
+  }, [])
   const dayDate = mapFilter === 'all' ? null : mapFilter
   const dayStay = dayDate ? baseStay(data.stays, dayDate) : undefined
 

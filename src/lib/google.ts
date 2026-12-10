@@ -3,10 +3,16 @@
 // OpenStreetMap. The key is safe in the page: it's locked to this site's address in Google Cloud.
 import type { Category, SearchResult } from './types'
 
-export const GOOGLE_MAPS_KEY = (import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined) || ''
-export const GOOGLE_MAP_ID = (import.meta.env.VITE_GOOGLE_MAP_ID as string | undefined) || 'DEMO_MAP_ID'
+export const GOOGLE_MAPS_KEY = (import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined) || 'AIzaSyBuVJH9arn18LQjdZVgDLKCl3Lhe3dAyX8'
+export const GOOGLE_MAP_ID = (import.meta.env.VITE_GOOGLE_MAP_ID as string | undefined) || 'a10bbb0da30601121df3d115'
 
-export const hasGoogle = () => !!GOOGLE_MAPS_KEY
+// If Google refuses the key on this address (e.g. a preview link the key isn't allowed on),
+// fall back to OpenStreetMap for the rest of the visit.
+let refused = false
+if (typeof window !== 'undefined') {
+  ;(window as any).gm_authFailure = () => { refused = true; window.dispatchEvent(new Event('kt-google-refused')) }
+}
+export const hasGoogle = () => !!GOOGLE_MAPS_KEY && !refused
 
 let loading: Promise<any> | null = null
 export function loadGoogle(): Promise<any> {
