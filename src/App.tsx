@@ -38,6 +38,7 @@ function SignIn() {
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [step, setStep] = useState<'email' | 'code'>('email')
+  const [showCode, setShowCode] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   useEffect(() => { if (root.current) applyTheme(root.current, THEMES.beach) }, [])
@@ -69,16 +70,22 @@ function SignIn() {
             <label className="field"><span className="label">Email</span>
               <input type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" autoFocus />
             </label>
-            <button className="btn primary big" disabled={busy} type="submit">{busy ? 'Sending…' : 'Email me a sign-in code'}</button>
+            <button className="btn primary big" disabled={busy} type="submit">{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
           </form>
         ) : (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); verify() }}>
-            <div className="muted small">We sent a code to <b>{email}</b>. Type it here, or tap the link in the email.</div>
-            <label className="field"><span className="label">Code</span>
-              <input className="code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" autoFocus />
-            </label>
-            <button className="btn primary big" disabled={busy || code.length < 6} type="submit">{busy ? 'Checking…' : 'Sign in'}</button>
-            <button className="btn ghost" type="button" onClick={() => { setStep('email'); setCode('') }}>Use a different email</button>
+            <div className="tip">We sent a sign-in link to <b>{email}</b>. Open the email on this device and tap the link. You can close this tab.</div>
+            {!showCode ? (
+              <button className="btn ghost" type="button" onClick={() => setShowCode(true)}>My email has a code instead</button>
+            ) : (
+              <>
+                <label className="field"><span className="label">Code</span>
+                  <input className="code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" autoFocus />
+                </label>
+                <button className="btn primary big" disabled={busy || code.length < 6} type="submit">{busy ? 'Checking…' : 'Sign in'}</button>
+              </>
+            )}
+            <button className="btn ghost" type="button" onClick={() => { setStep('email'); setCode(''); setShowCode(false) }}>Use a different email</button>
           </form>
         )}
         {msg && <div className="error-text">{msg}</div>}
